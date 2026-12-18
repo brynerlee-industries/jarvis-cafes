@@ -12,15 +12,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>J.A.R.V.I.S. Cafe Map</title>
 
-    <!-- Lesson 6: make it behave like an app when added to the home screen -->
-  <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- NEW in Lesson 6: make it behave like an app when added to the home screen -->
+  <link rel="manifest" href="manifest.json">                            <!-- app name, icon, colours -->
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">            <!-- iPhone home-screen icon -->
+  <meta name="apple-mobile-web-app-capable" content="yes">             <!-- open full-screen, no Safari bars -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">  <!-- map runs under the clock/battery -->
+  <meta name="apple-mobile-web-app-title" content="Jarvis">            <!-- name under the icon -->
   <meta name="theme-color" content="#050b12">
-  
+
   <!-- Borrowed tools: the MapLibre map's styling, and a sci-fi font -->
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap">
@@ -55,7 +55,7 @@
       <div class="core"></div>
     </div>
     <div class="boot-title">J.A.R.V.I.S.</div>
-    <div class="boot-title">Good day, Sir</div>
+    <div class="boot-greeting">Good day, Sir</div>
     <div id="boot-log"></div>
     <div id="boot-prompt">TAP TO INITIALISE</div>
   </div>

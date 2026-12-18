@@ -398,3 +398,56 @@ html, body {
   animation: blink 1.2s steps(2) infinite;
 }
 #boot.running #boot-prompt { display: none; }
+
+/* =====================================================================
+   ✦ SWIPEABLE PANEL (iPhone)
+   ===================================================================== */
+
+/* Space between the buttons and the extra details below them */
+.hud-buttons { margin-bottom: 0; }
+#panel > .more:last-child { margin-top: 14px; }
+
+/* The grab handle: hidden on wide screens (Mac) */
+.grab { display: none; }
+
+/* Everything in here only applies to narrow screens (phones) */
+@media (max-width: 799px) {
+  #panel {
+    max-height: 70vh;              /* expanded: up to 70% of the screen */
+    padding-top: 6px;
+    overscroll-behavior: contain;  /* stop the whole page bouncing while you swipe */
+    transition: max-height 0.3s ease;
+  }
+
+  /* The grab handle: a wide invisible tap area with a small glowing bar drawn in its middle */
+  .grab {
+    display: block;
+    position: relative;
+    width: 140px;
+    height: 22px;                  /* big enough to tap easily */
+    margin: -2px auto 4px;
+    cursor: pointer;
+  }
+  .grab::after {                   /* the visible bar */
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    width: 44px;
+    height: 4px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: var(--cyan);
+    opacity: 0.6;
+    box-shadow: 0 0 8px var(--cyan);
+  }
+
+  /* COLLAPSED: hide everything marked "more", and don't scroll */
+  #panel.collapsed { overflow: hidden; }
+  #panel.collapsed .more { display: none; }
+
+  /* Tighter spacing so the collapsed panel stays small */
+  .target-name { margin-bottom: 4px; }
+  .open-status { margin: 0 0 8px; }
+  .target-tags { margin-bottom: 10px; }
+}
