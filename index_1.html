@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!--
+  index.html = the SKELETON of the app.
+  Think of it like the layout of an Excel workbook: it says WHAT is on the page
+  (a map, a title bar, a HUD panel, a status line) but not how it looks (style.css)
+  or what it does (app.js).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Makes the page fit an iPhone screen properly -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>J.A.R.V.I.S. Cafe Map</title>
+
+    <!-- Lesson 6: make it behave like an app when added to the home screen -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <meta name="theme-color" content="#050b12">
+  
+  <!-- Borrowed tools: the MapLibre map's styling, and a sci-fi font -->
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap">
+
+  <!-- Our own styling -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- The map fills this box -->
+  <div id="map"></div>
+
+  <!-- HUD title bar across the top -->
+  <div id="hud-top">J.A.R.V.I.S. <span>// CAFE TRACKER</span></div>
+
+  <!-- NEW in Lesson 4: a row of filter chips. app.js builds the chips from your tags. -->
+  <div id="filters"></div>
+
+  <!-- NEW in Lesson 2: a container at the bottom holding the HUD panel + status line.
+       The panel starts empty; app.js fills it in once it knows where you are. -->
+  <div id="hud-bottom">
+    <div id="panel"></div>
+    <div id="status">Initialising…</div>
+  </div>
+
+  <!-- NEW in Lesson 5: the boot screen. It sits on top of everything until you tap it.
+       The rings are plain circles; style.css makes them spin. -->
+  <div id="boot">
+    <div class="reactor">
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div class="core"></div>
+    </div>
+    <div class="boot-title">J.A.R.V.I.S.</div>
+    <div class="boot-title">Good day, Sir</div>
+    <div id="boot-log"></div>
+    <div id="boot-prompt">TAP TO INITIALISE</div>
+  </div>
+
+  <!-- Load the scripts in order: map library → your cafe list → the app logic -->
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+  <script src="cafes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

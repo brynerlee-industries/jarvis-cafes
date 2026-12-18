@@ -1,0 +1,400 @@
+/*
+  style.css = the LOOK. Like cell formatting in Excel: colours, fonts, sizes, glow.
+  Each block starts with a "selector" saying WHICH thing to style:
+    #map         → the element with id="map"
+    .cafe-marker → every element with class="cafe-marker"
+*/
+
+:root {
+  --cyan: #00e5ff;
+  --cyan-dim: rgba(0, 229, 255, 0.35);
+  --bg: #050b12;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--cyan);
+  font-family: "Orbitron", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#map {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- HUD title bar ---------- */
+#hud-top {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  white-space: nowrap;
+  border: 1px solid var(--cyan-dim);
+  background: rgba(0, 20, 30, 0.6);
+  backdrop-filter: blur(6px);
+  text-shadow: 0 0 8px var(--cyan);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.15) inset;
+}
+#hud-top span { opacity: 0.6; font-weight: 500; }
+
+/* ---------- ▲ Filter chips (a sideways-scrolling row under the title) ---------- */
+#filters {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 58px);
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 6px;
+  padding: 0 14px;
+  overflow-x: auto;           /* swipe sideways if there are lots of tags */
+  scrollbar-width: none;      /* hide the scrollbar */
+}
+#filters::-webkit-scrollbar { display: none; }
+
+.chip {
+  flex-shrink: 0;             /* don't squash chips; scroll instead */
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 7px 11px;
+  color: var(--cyan);
+  background: rgba(0, 20, 30, 0.7);
+  border: 1px solid var(--cyan-dim);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+.chip.on {
+  background: var(--cyan);
+  color: var(--bg);
+  box-shadow: 0 0 12px var(--cyan);
+}
+.filter-count {
+  flex-shrink: 0;
+  align-self: center;
+  font-size: 10px;
+  opacity: 0.6;
+  padding: 0 14px 0 4px;
+}
+
+/* ---------- ★ Bottom container: holds the panel + status ---------- */
+#hud-bottom {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  display: flex;              /* stack children vertically... */
+  flex-direction: column;
+  gap: 8px;                   /* ...with 8px between them */
+}
+
+/* On wider screens (your Mac), shrink it into a side panel on the left.
+   "@media" = only apply these rules when the condition is true. */
+@media (min-width: 800px) {
+  #hud-bottom { right: auto; width: 380px; }
+}
+
+#status {
+  padding: 10px 14px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  border-left: 3px solid var(--cyan);
+  background: rgba(0, 20, 30, 0.7);
+  backdrop-filter: blur(6px);
+}
+
+/* ---------- ★ HUD panel ---------- */
+#panel {
+  position: relative;
+  max-height: 50vh;           /* never taller than half the screen... */
+  overflow-y: auto;           /* ...scroll inside it if needed */
+  padding: 14px 16px;
+  background: rgba(0, 20, 30, 0.82);
+  border: 1px solid var(--cyan-dim);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 24px rgba(0, 229, 255, 0.12), 0 0 18px rgba(0, 229, 255, 0.12);
+}
+#panel:empty { display: none; }   /* hidden until app.js fills it */
+
+/* Sci-fi corner brackets (drawn with two invisible boxes that only have 2 borders each) */
+#panel::before, #panel::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: solid var(--cyan);
+}
+#panel::before { top: 0; left: 0; border-width: 2px 0 0 2px; }
+#panel::after  { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+.hud-label {
+  font-size: 9px;
+  letter-spacing: 3px;
+  opacity: 0.65;
+  margin-bottom: 6px;
+}
+.hud-label.blink::before {
+  content: "● ";
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.target-name {
+  font-size: 17px;
+  font-weight: 700;
+  text-shadow: 0 0 10px var(--cyan);
+  margin-bottom: 10px;
+}
+
+/* ▲ Open / closed line under the cafe name */
+.open-status {
+  font-size: 10px;
+  letter-spacing: 2px;
+  margin: -4px 0 10px;
+}
+.open-status.open    { color: #3dffa8; text-shadow: 0 0 8px #3dffa8; }   /* green */
+.open-status.closed  { color: #ff5c7a; }                                 /* red */
+.open-status.unknown { opacity: 0.5; }
+
+.target-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;   /* two equal columns, like two Excel cells side by side */
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.target-stats div {
+  border: 1px solid var(--cyan-dim);
+  padding: 6px 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.target-stats span {
+  display: block;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  opacity: 0.6;
+  margin-bottom: 2px;
+}
+/* ◆ The small route-distance line under walk/drive times */
+.target-stats small {
+  display: block;
+  font-size: 9px;
+  font-weight: 500;
+  opacity: 0.6;
+  margin-top: 2px;
+}
+/* ◆ Rating now sits next to the cafe name */
+.target-rating {
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.target-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tag {
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 3px 7px;
+  border: 1px solid var(--cyan-dim);
+  text-transform: uppercase;
+}
+
+.target-notes {
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  color: #cfefff;
+  margin-bottom: 12px;
+}
+
+.hud-buttons { display: flex; gap: 8px; margin-bottom: 14px; }
+.nav-btn, .scan-btn {
+  padding: 11px 14px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.nav-btn {
+  flex: 1;                            /* take up the remaining width */
+  background: var(--cyan);
+  color: var(--bg);
+  border: none;
+  box-shadow: 0 0 16px var(--cyan);
+}
+.scan-btn {
+  background: transparent;
+  color: var(--cyan);
+  border: 1px solid var(--cyan);
+}
+
+.nearby { list-style: none; margin: 0; padding: 0; }
+.nearby li {
+  display: flex;
+  justify-content: space-between;     /* name on the left, distance on the right */
+  gap: 10px;
+  padding: 9px 2px;
+  border-top: 1px solid rgba(0, 229, 255, 0.15);
+  font-size: 11px;
+  cursor: pointer;
+}
+.nearby li:hover { background: rgba(0, 229, 255, 0.08); }
+.n-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-dist { opacity: 0.7; flex-shrink: 0; }
+.nearby li.closed { opacity: 0.45; }   /* ▲ dim closed cafes in the list */
+
+/* ---------- Cafe markers ---------- */
+/* Outer box: the map moves this around. Inner .diamond: rotated + glowing. */
+.cafe-marker {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.diamond {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--cyan);
+  background: rgba(0, 229, 255, 0.25);
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px var(--cyan);
+  transition: all 0.3s;               /* animate smoothly when it becomes "locked" */
+}
+/* ★ The locked target: solid, bigger, brighter */
+.cafe-marker.locked .diamond {
+  background: var(--cyan);
+  transform: rotate(45deg) scale(1.5);
+  box-shadow: 0 0 14px var(--cyan), 0 0 32px var(--cyan);
+}
+
+/* ▲ Closed cafes: faded, no glow */
+.cafe-marker.closed .diamond {
+  opacity: 0.35;
+  box-shadow: none;
+}
+
+/* ---------- "You are here" ---------- */
+.me-marker {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px var(--cyan), 0 0 20px var(--cyan);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 4px var(--cyan), 0 0 0 0 rgba(0, 229, 255, 0.6); }
+  100% { box-shadow: 0 0 0 4px var(--cyan), 0 0 0 28px rgba(0, 229, 255, 0); }
+}
+
+/* =====================================================================
+   ● LESSON 5
+   ===================================================================== */
+
+/* ---------- ● Cafe photo in the HUD, with sci-fi scanlines over it ---------- */
+.target-photo {
+  position: relative;
+  height: 110px;                /* fixed height, so the panel size is known before the image loads */
+  margin-bottom: 10px;
+  border: 1px solid var(--cyan-dim);
+  overflow: hidden;
+}
+.target-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;            /* fill the box, cropping the edges if needed (no stretching) */
+  filter: saturate(0.8) contrast(1.05);
+}
+.target-photo::after {          /* thin horizontal lines, like an old monitor */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 229, 255, 0.08) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+
+/* ---------- ● Boot screen ---------- */
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;                /* above everything else */
+  background: radial-gradient(circle at center, #062030 0%, var(--bg) 70%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  cursor: pointer;
+  transition: opacity 0.8s;
+}
+#boot.done { opacity: 0; pointer-events: none; }
+
+/* The spinning rings: circles inside circles, each spinning at its own speed */
+.reactor { position: relative; width: 160px; height: 160px; }
+.ring {
+  position: absolute;
+  border-radius: 50%;           /* 50% rounding turns a square into a circle */
+  border: 2px solid var(--cyan);
+  box-shadow: 0 0 12px var(--cyan-dim);
+}
+.r1 { inset: 0;    border-style: dashed; animation: spin 12s linear infinite; }
+.r2 { inset: 18px; border-width: 3px; border-color: var(--cyan) transparent;   /* two arcs */
+      animation: spin 4s linear infinite reverse; }
+.r3 { inset: 40px; border-style: dotted; animation: spin 8s linear infinite; }
+.core {
+  position: absolute;
+  inset: 62px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--cyan) 45%, transparent 75%);
+  box-shadow: 0 0 30px var(--cyan);
+  opacity: 0.5;
+  transition: opacity 0.4s, transform 0.4s;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* After you tap: core powers up, middle ring spins faster */
+#boot.running .core { opacity: 1; transform: scale(1.15); }
+#boot.running .r2 { animation-duration: 0.8s; }
+
+.boot-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  text-shadow: 0 0 14px var(--cyan);
+}
+.boot-greeting {
+  font-size: 16px;              /* the title is 22px, so this is slightly smaller */
+  font-style: italic;
+  letter-spacing: 3px;
+  margin-top: -8px;             /* sit a little closer to the title */
+  opacity: 0.9;
+}
+#boot-log {
+  width: 260px;
+  min-height: 110px;            /* reserve space so nothing jumps as lines appear */
+  font-size: 10px;
+  letter-spacing: 2px;
+  line-height: 2;
+  opacity: 0.85;
+}
+#boot-log div:last-child { animation: blink 0.3s steps(2) 3; }   /* newest line flickers in */
+#boot-prompt {
+  font-size: 11px;
+  letter-spacing: 4px;
+  animation: blink 1.2s steps(2) infinite;
+}
+#boot.running #boot-prompt { display: none; }
