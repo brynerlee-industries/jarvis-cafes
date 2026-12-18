@@ -23,6 +23,10 @@
     ● Boot-up screen: spinning rings, a typed system log, "SYSTEM ONLINE"
     ● Sounds made in code (no sound files): boot sweep, lock-on beeps, chip ticks
     ● Cafe photo at the top of the HUD panel
+  iPhone panel (NEW, marked ✦):
+    ✦ On narrow screens the panel starts COLLAPSED: name, hours, tags, WALK/DRIVE only
+    ✦ Swipe up (or tap the handle) to expand: photo, stats, notes, next nearest
+    ✦ Swipe down to collapse again
 */
 
 // ---------- 1. Create the map ----------
@@ -324,26 +328,16 @@ function renderHUD() {
 
   // Build the panel's HTML as one big piece of text.
   // `backticks` let us drop values in with ${...}, like ="Text "&A1 in Excel.
+  // ✦ On iPhone the panel has two states: COLLAPSED (just the essentials) and EXPANDED.
+  //   Anything with class="more" is hidden while collapsed (see style.css).
+  //   The order is: essentials first, then the extra details underneath.
   document.getElementById("panel").innerHTML = `
-    <div class="hud-label blink">TARGET LOCKED</div>
-    ${
-      // ● Photo, only if the cafe has one. If the file can't be found, "onerror" removes the box.
-      t.photo
-        ? `<div class="target-photo"><img src="${t.photo}" alt="" onerror="this.parentElement.remove()"></div>`
-        : ""
-    }
-    <div class="target-name">${t.name} <span class="target-rating">★ ${t.rating}</span></div>
+    <div class="grab" id="grab"></div>
+
+    <div class="hud-label blink more">TARGET LOCKED</div>
+    <div class="target-name">${t.name} <span class="target-rating more">★ ${t.rating}</span></div>
     <div class="open-status ${openStatus(t).state}">${openStatus(t).label}</div>
-
-    <div class="target-stats">
-      <div><span>DISTANCE</span>${formatDistance(t.distance)}</div>
-      <div><span>BEARING</span>${bearing}</div>
-      <div><span>WALK (EST.)</span>${walkText}</div>
-      <div><span>DRIVE (EST.)</span>${driveText}</div>
-    </div>
-
     <div class="target-tags">${t.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}</div>
-    <div class="target-notes">${t.notes}</div>
 
     <div class="hud-buttons">
       <a class="nav-btn" href="${googleMapsLink(t, "walking")}" target="_blank" rel="noopener">▶ WALK</a>
@@ -351,25 +345,47 @@ function renderHUD() {
       <button class="scan-btn" id="rescan" title="Rescan">⟲</button>
     </div>
 
-    <div class="hud-label">NEXT NEAREST</div>
-    <ol class="nearby">
-      ${others
-        .map(
-          (c) => `<li data-index="${CAFES.indexOf(c)}" class="${openStatus(c).state}">
-                    <span class="n-name">${c.name}</span>
-                    <span class="n-dist">${formatDistance(c.distance)}${
-                      myLocation ? " · " + walkEstimate(c.distance).minutes + " min walk" : ""
-                    }</span>
-                  </li>`
-        )
-        .join("")}
-    </ol>
+    <div class="more">
+      ${
+        // ● Photo, only if the cafe has one. If the file can't be found, "onerror" removes the box.
+        t.photo
+          ? `<div class="target-photo"><img src="${t.photo}" alt="" onerror="this.parentElement.remove()"></div>`
+          : ""
+      }
+      <div class="target-stats">
+        <div><span>DISTANCE</span>${formatDistance(t.distance)}</div>
+        <div><span>BEARING</span>${bearing}</div>
+        <div><span>WALK (EST.)</span>${walkText}</div>
+        <div><span>DRIVE (EST.)</span>${driveText}</div>
+      </div>
+      <div class="target-notes">${t.notes}</div>
+
+      <div class="hud-label">NEXT NEAREST</div>
+      <ol class="nearby">
+        ${others
+          .map(
+            (c) => `<li data-index="${CAFES.indexOf(c)}" class="${openStatus(c).state}">
+                      <span class="n-name">${c.name}</span>
+                      <span class="n-dist">${formatDistance(c.distance)}${
+                        myLocation ? " · " + walkEstimate(c.distance).minutes + " min walk" : ""
+                      }</span>
+                    </li>`
+          )
+          .join("")}
+      </ol>
+    </div>
   `;
+
+  // ✦ Tapping the grab handle toggles open/closed
+  document.getElementById("grab").addEventListener("click", () => setPanelExpanded(!panelExpanded));
 
   // Make the new buttons/list items respond to taps
   document.getElementById("rescan").addEventListener("click", findMe);
   document.querySelectorAll(".nearby li").forEach((li) => {
-    li.addEventListener("click", () => lockOnto(CAFES[li.dataset.index]));
+    li.addEventListener("click", () => {
+      setPanelExpanded(false);   // ✦ fold the panel away so you can see the map fly to it
+      lockOnto(CAFES[li.dataset.index]);
+    });
   });
 }
 
@@ -647,3 +663,42 @@ function maybeStart() {
 }
 
 runBoot();
+
+// =====================================================================
+// ✦ SWIPEABLE PANEL (iPhone)
+// =====================================================================
+// On a Mac (wide screen) the panel is always fully open; style.css ignores "collapsed" there.
+let panelExpanded = false;
+
+function setPanelExpanded(expanded) {
+  panelExpanded = expanded;
+  const panel = document.getElementById("panel");
+  panel.classList.toggle("collapsed", !expanded);
+  if (!expanded) panel.scrollTop = 0;   // back to the top when folding away
+}
+
+// Swipe detection: note where your finger STARTS, compare with where it ENDS.
+//   Finger moved up by more than 30 px   → expand
+//   Finger moved down by more than 30 px → collapse
+//   (Only collapse if the list is scrolled to the top, otherwise you're just scrolling the list.)
+function setupSwipe() {
+  const panel = document.getElementById("panel");
+  let startY = null;
+  let startScroll = 0;
+
+  panel.addEventListener("touchstart", (e) => {
+    startY = e.touches[0].clientY;
+    startScroll = panel.scrollTop;
+  }, { passive: true });
+
+  panel.addEventListener("touchend", (e) => {
+    if (startY === null) return;
+    const dy = e.changedTouches[0].clientY - startY;   // negative = finger moved UP
+    if (dy < -30 && !panelExpanded) setPanelExpanded(true);
+    else if (dy > 30 && panelExpanded && startScroll <= 0) setPanelExpanded(false);
+    startY = null;
+  });
+}
+
+setPanelExpanded(false);
+setupSwipe();
