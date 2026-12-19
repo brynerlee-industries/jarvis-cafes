@@ -3,14 +3,15 @@
   Lets you add, edit and delete cafes from inside Jarvis, without touching code.
 
   How it works, in plain terms:
-    1. FIND     You type a cafe name (or paste a Google Maps link). Google Places finds it,
-                including its address and opening hours.
+    1. FIND     You type a cafe name (or paste a Google Maps link).
+                FREE by default: OpenStreetMap finds it (opening hours when listed there).
+                With a Google key in ⚙ Settings: Google Places finds it instead (more reliable hours).
     2. CONFIRM  The map flies there with a draggable pin. Nudge it if needed.
     3. DETAILS  Name and location are all you need. Rating, tags, notes and photo are optional.
     4. SAVE     Jarvis rewrites cafes.js on your GitHub (and uploads the photo, if any).
                 GitHub Pages republishes the site about a minute later.
 
-  The two keys it needs (GitHub + Google) are stored ONLY on each device, in the browser's
+  The keys (GitHub required, Google optional) are stored ONLY on each device, in the browser's
   own storage. They are never written into your public files.
 */
 
@@ -271,6 +272,130 @@ function parseGoogleMapsLink(text) {
 }
 
 // =====================================================================
+// 5b. OPENSTREETMAP: free search + opening hours (used when there's no Google key)
+// =====================================================================
+// Nominatim is OpenStreetMap's free search service. No key, no account.
+// Its rules: keep it light (no more than about one search per second). Searching one cafe
+// at a time, when you press SEARCH, is well within that.
+const OSM_SEARCH = "https://nominatim.openstreetmap.org";
+
+async function osmSearch(query, nearPoint) {
+  const params = new URLSearchParams({
+    q: query, format: "jsonv2", extratags: "1", limit: "6", countrycodes: "sg", "accept-language": "en",
+  });
+  if (nearPoint) {
+    // Only look in a small box (about 450 m each way) around the given point
+    const d = 0.004;
+    params.set("viewbox", `${nearPoint.lng - d},${nearPoint.lat + d},${nearPoint.lng + d},${nearPoint.lat - d}`);
+    params.set("bounded", "1");
+  }
+  const res = await fetch(`${OSM_SEARCH}/search?${params}`);
+  if (res.status === 429) throw new Error("OpenStreetMap says too many searches. Wait a few seconds and try again.");
+  if (!res.ok) throw new Error(`OpenStreetMap search failed (error ${res.status}). Try again in a moment.`);
+  return (await res.json()).map(osmToPlace);
+}
+
+// Look up ONE place again by its OpenStreetMap code (used by "Refresh hours")
+async function osmLookup(placeId) {
+  const [type, id] = placeId.replace("osm:", "").split("/");
+  const letter = { node: "N", way: "W", relation: "R" }[type];
+  const res = await fetch(`${OSM_SEARCH}/lookup?osm_ids=${letter}${id}&format=jsonv2&extratags=1&accept-language=en`);
+  if (!res.ok) throw new Error(`OpenStreetMap lookup failed (error ${res.status}).`);
+  const data = await res.json();
+  return data.length ? osmToPlace(data[0]) : null;
+}
+
+// Reshape an OpenStreetMap result into the same shape as a Google one
+function osmToPlace(r) {
+  const tags = r.extratags || {};
+  return {
+    placeId: `osm:${r.osm_type}/${r.osm_id}`,
+    name: r.name || r.display_name.split(",")[0],
+    address: shortAddress(r.display_name),
+    lat: Number(r.lat),
+    lng: Number(r.lon),
+    hours: osmHoursToJarvis(tags.opening_hours) || {},
+    rawHours: tags.opening_hours || "",   // the original text, shown if we couldn't convert it
+  };
+}
+
+// "Nylon Coffee Roasters, 4, Everton Park, Bukit Merah, Singapore, 080004, Singapore"
+//   → "4, Everton Park, Bukit Merah, 080004"
+function shortAddress(displayName) {
+  const parts = displayName.split(",").map((s) => s.trim());
+  return parts.slice(1).filter((p) => p !== "Singapore").slice(0, 4).join(", ");
+}
+
+// OpenStreetMap writes hours like "Mo-Fr 08:00-18:00; Sa,Su 09:00-17:00; PH off".
+// Convert the common patterns into Jarvis's format. Anything unusual (months, "sunrise",
+// school holidays...) → return null, and you type the hours yourself.
+const OSM_DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const OSM_DAY_KEY = { Mo: "mon", Tu: "tue", We: "wed", Th: "thu", Fr: "fri", Sa: "sat", Su: "sun" };
+
+function osmHoursToJarvis(text) {
+  if (!text) return null;
+  const t = text.trim();
+  if (t === "24/7") return { daily: "00:00-24:00" };
+
+  const values = {};
+  let understoodAnything = false;
+
+  // Split into rules: on ";" and on a comma that comes right AFTER a time or "off" and BEFORE a day
+  // ("Mo-Fr 08:00-18:00, Sa 09:00-14:00"). A comma between days ("Sa,Su") is NOT a split.
+  const rules = t.split(/\s*;\s*|(?<=\d|off|closed)\s*,\s*(?=(?:Mo|Tu|We|Th|Fr|Sa|Su|PH)\b)/).filter(Boolean);
+
+  for (const rule of rules) {
+    const day = "(?:Mo|Tu|We|Th|Fr|Sa|Su|PH)(?:\\s*-\\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))?";
+    const match = rule.match(new RegExp(`^((?:${day}\\s*,\\s*)*${day})?\\s*(.*)$`));
+    const dayPart = match[1];
+    const timePart = match[2].trim();
+
+    // Which days does this rule cover? No days written = every day.
+    let days = [];
+    if (!dayPart) days = [...OSM_DAYS];
+    else {
+      for (const piece of dayPart.split(",").map((x) => x.trim())) {
+        if (piece === "PH") continue;   // public holidays: Jarvis doesn't track those
+        const [from, to] = piece.split("-").map((x) => x.trim());
+        const start = OSM_DAYS.indexOf(from), end = to ? OSM_DAYS.indexOf(to) : start;
+        for (let i = start; ; i = (i + 1) % 7) {   // "% 7" wraps Su back round to Mo, for ranges like "Fr-Mo"
+          days.push(OSM_DAYS[i]);
+          if (i === end) break;
+        }
+      }
+      if (days.length === 0) continue;   // the rule was only about public holidays
+    }
+
+    // What times?
+    let value;
+    if (/^(off|closed)$/i.test(timePart)) value = "closed";
+    else {
+      const ranges = timePart.split(/\s*,\s*/);
+      if (!ranges.every((r) => /^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/.test(r))) return null;   // something unusual
+      value = ranges
+        .map((r) => r.replace(/\s/g, "").split("-").map((x) => x.padStart(5, "0")).join("-"))   // "7:30" → "07:30"
+        .join(", ");
+    }
+    days.forEach((d) => (values[OSM_DAY_KEY[d]] = value));   // later rules override earlier ones
+    understoodAnything = true;
+  }
+
+  if (!understoodAnything) return null;
+  // In OpenStreetMap, days that aren't mentioned are closed
+  Object.values(OSM_DAY_KEY).forEach((k) => { if (!(k in values)) values[k] = "closed"; });
+  return compressHours(values);
+}
+
+// ONE function the rest of the editor calls: Google if you've added a key, OpenStreetMap if not
+function searchPlaces(query, nearPoint) {
+  return KEYS.google ? googleSearch(query, nearPoint) : osmSearch(query, nearPoint);
+}
+
+function searchSourceName() {
+  return KEYS.google ? "Google Maps" : "OpenStreetMap";
+}
+
+// =====================================================================
 // 6. PHOTOS: shrink before upload
 // =====================================================================
 // A phone photo can be 4-5 MB. This redraws it at max 1200 px on its longest side as a JPEG
@@ -424,11 +549,6 @@ async function runSearch(rawText) {
   const text = rawText.trim();
   if (!text) return;
 
-  if (!KEYS.google) {
-    results.innerHTML = `<div class="ed-msg warn">Searching needs a Google key. Add one in ⚙ Settings, or place the pin manually below.</div>`;
-    return;
-  }
-
   // Is it a link?
   let query = text, near = null;
   const link = parseGoogleMapsLink(text);
@@ -444,11 +564,28 @@ async function runSearch(rawText) {
     }
     query = link.name || "cafe";
     if (link.lat != null) near = { lat: link.lat, lng: link.lng };
+
+    // FREE MODE: the link already holds the cafe's name and exact pin, so use it directly.
+    // Then quietly ask OpenStreetMap whether it knows the same cafe (for address + hours).
+    if (!KEYS.google && near) {
+      results.innerHTML = `<div class="ed-msg">READING LINK…</div>`;
+      const found = { name: link.name || "", lat: near.lat, lng: near.lng, address: "", hours: {}, placeId: undefined, _rawHours: "" };
+      if (link.name) {
+        try {
+          const nearby = await osmSearch(link.name, near);
+          const same = nearby.find((p) => distanceMetres(p, near) < 150);   // within 150 m = same cafe
+          if (same) Object.assign(found, { address: same.address, hours: same.hours, placeId: same.placeId, _rawHours: same.rawHours });
+        } catch { /* no extra details; that's fine */ }
+      }
+      Object.assign(editor.draft, found);
+      showPinStep("Pin placed from your Google Maps link. Drag it if it's not quite right.");
+      return;
+    }
   }
 
   results.innerHTML = `<div class="ed-msg">SCANNING…</div>`;
   try {
-    const places = await googleSearch(query, near);
+    const places = await searchPlaces(query, near);
     if (places.length === 0) {
       results.innerHTML = `<div class="ed-msg">No matches in Singapore. Try a different spelling, or place the pin manually.</div>`;
       return;
@@ -461,16 +598,22 @@ async function runSearch(rawText) {
           return `<button class="ed-result" data-i="${i}">
                     <span class="r-name">${esc(p.name)}${already ? ' <em>· already saved</em>' : ""}</span>
                     <span class="r-addr">${esc(p.address)}</span>
-                    <span class="r-hours">${known ? "◉ Opening hours found" : "○ No opening hours listed"}</span>
+                    <span class="r-hours">${
+                      known ? "◉ Opening hours found"
+                      : p.rawHours ? "◐ Hours listed in an unusual format (you'll type them)"
+                      : "○ No opening hours listed"
+                    }</span>
                   </button>`;
         })
-        .join("") + `<div class="ed-attrib">Results from Google Maps</div>`;
+        .join("") +
+      `<div class="ed-attrib">Results from ${searchSourceName()}${KEYS.google ? "" : " (© OpenStreetMap contributors)"}</div>`;
 
     results.querySelectorAll(".ed-result").forEach((btn) => {
       btn.addEventListener("click", () => {
         const p = places[btn.dataset.i];
         Object.assign(editor.draft, {
           name: p.name, lat: p.lat, lng: p.lng, placeId: p.placeId, address: p.address, hours: p.hours,
+          _rawHours: p.rawHours || "",
         });
         showPinStep();
       });
@@ -680,11 +823,13 @@ function hoursHtml() {
   const table = known
     ? `<div class="ed-hours-table">${Object.keys(days).map((day) =>
         `<span>${DAY_LABELS[day]}</span><span>${days[day] ? esc(days[day]) : "?"}</span>`).join("")}</div>`
-    : `<div class="ed-hint">No opening hours yet.</div>`;
+    : d._rawHours
+      ? `<div class="ed-hint">OpenStreetMap lists the hours as “${esc(d._rawHours)}”, which Jarvis couldn't read automatically. Tap EDIT MANUALLY to type them in.</div>`
+      : `<div class="ed-hint">No opening hours found. Tap EDIT MANUALLY to add them.</div>`;
 
   return `${table}
     <div class="ed-row">
-      ${d.placeId && KEYS.google ? `<button class="ed-btn small" id="ed-hours-refresh">↻ REFRESH FROM GOOGLE</button>` : ""}
+      ${canRefreshHours(d) ? `<button class="ed-btn small" id="ed-hours-refresh">↻ REFRESH HOURS</button>` : ""}
       <button class="ed-btn small" id="ed-hours-edit">EDIT MANUALLY</button>
     </div>`;
 }
@@ -711,17 +856,35 @@ function wireHours() {
     refresh.textContent = "SCANNING…";
     try {
       const d = editor.draft;
-      const places = await googleSearch(d.name, { lat: d.lat, lng: d.lng });
-      const match = places.find((p) => p.placeId === d.placeId) || places[0];
-      if (!match) throw new Error("Google couldn't find this cafe any more.");
+      let match;
+      if (d.placeId.startsWith("osm:")) {
+        match = await osmLookup(d.placeId);
+        if (!match) throw new Error("OpenStreetMap couldn't find this cafe any more.");
+        if (!Object.keys(match.hours).length) {
+          d._rawHours = match.rawHours;
+          throw new Error(match.rawHours
+            ? `OpenStreetMap lists “${match.rawHours}”, which Jarvis couldn't read. Tap EDIT MANUALLY.`
+            : "OpenStreetMap has no opening hours for this cafe. Tap EDIT MANUALLY.");
+        }
+      } else {
+        const places = await googleSearch(d.name, { lat: d.lat, lng: d.lng });
+        match = places.find((p) => p.placeId === d.placeId) || places[0];
+        if (!match) throw new Error("Google couldn't find this cafe any more.");
+      }
       d.hours = match.hours;
       box.innerHTML = hoursHtml();
       wireHours();
     } catch (err) {
-      refresh.textContent = "↻ REFRESH FROM GOOGLE";
+      refresh.textContent = "↻ REFRESH HOURS";
       box.insertAdjacentHTML("beforeend", `<div class="ed-msg warn">${esc(err.message)}</div>`);
     }
   });
+}
+
+// Refresh works for OpenStreetMap cafes always, and for Google cafes only if there's a Google key
+function canRefreshHours(d) {
+  if (!d.placeId) return false;
+  return d.placeId.startsWith("osm:") || !!KEYS.google;
 }
 
 // Read the 7 manual hour boxes. Returns false (and highlights the box) if one is invalid.
@@ -917,7 +1080,8 @@ function openSettings(message) {
     <input id="ed-gh" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(KEYS.github)}">
     <div class="ed-status" id="ed-gh-status"></div>
 
-    <label class="ed-label" for="ed-gg">GOOGLE PLACES KEY <em>(needed to search)</em></label>
+    <label class="ed-label" for="ed-gg">GOOGLE PLACES KEY <em>(optional)</em></label>
+    <div class="ed-hint">Leave empty to search OpenStreetMap for free. Add a key for Google's more reliable search and opening hours.</div>
     <input id="ed-gg" type="password" autocomplete="off" placeholder="AIza…" value="${esc(KEYS.google)}">
     <div class="ed-status" id="ed-gg-status"></div>
 
@@ -952,7 +1116,7 @@ function openSettings(message) {
       } catch (err) {
         ggStatus.innerHTML = `<span class="bad">✗ ${esc(err.message)}</span>`;
       }
-    } else ggStatus.textContent = "Not set";
+    } else ggStatus.textContent = "Not set: using free OpenStreetMap search";
   });
 
   el.querySelector("#ed-forget").addEventListener("click", () => {
