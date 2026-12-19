@@ -93,4 +93,17 @@ const CAFES = [
     placeId: "osm:node/7125408687",
     address: "Rangoon Road, Kampong Java, Kallang, Central Region",
   },
+  {
+    id: "kings-cart-coffee-factory-e54r",
+    name: "Kings Cart Coffee Factory",
+    lat: 1.309101,
+    lng: 103.902387,
+    rating: 5,
+    notes: "Quiet bar vibes. Pricey, but good drinks and food. Ambience is great! Good for party of 2.",
+    tags: ["coffee", "brunch", "ambience"],
+    hours: { daily: "09:00-18:00" },
+    photo: "",
+    placeId: "osm:node/4702450068",
+    address: "Joo Chiat Road, Katong, Marine Parade, Central Region",
+  },
 ];
