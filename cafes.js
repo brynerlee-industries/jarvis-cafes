@@ -80,4 +80,17 @@ const CAFES = [
     placeId: "osm:node/4729409689",
     address: "5, Simon Road, Kovan, Hougang",
   },
+  {
+    id: "old-hen-kitchen-ctjx",
+    name: "Old Hen Kitchen",
+    lat: 1.314365,
+    lng: 103.854176,
+    rating: 5,
+    notes: "Japanese-Western Fusion food. Good for 2-4 pax. Good customer service!",
+    tags: ["brunch", "coffee", "ambience"],
+    hours: { daily: "09:30-18:30" },
+    photo: "",
+    placeId: "osm:node/7125408687",
+    address: "Rangoon Road, Kampong Java, Kallang, Central Region",
+  },
 ];
