@@ -27,6 +27,10 @@
     ✦ On narrow screens the panel starts COLLAPSED: name, hours, tags, WALK/DRIVE only
     ✦ Swipe up (or tap the handle) to expand: photo, stats, notes, next nearest
     ✦ Swipe down to collapse again
+  In-app editor (NEW, marked ✚): the editor itself lives in editor.js.
+    ✚ app.js keeps a list of markers so the editor can redraw them after a change
+    ✚ EDIT CAFE button in the expanded HUD panel
+    ✚ A newly added photo shows instantly (before GitHub has finished publishing it)
 */
 
 // ---------- 1. Create the map ----------
@@ -63,6 +67,7 @@ const SETTINGS = {
 let myLocation = null;   // becomes { lat, lng } once the device tells us where you are
 let meMarker = null;     // the pulsing "you are here" dot
 let targetCafe = null;   // the cafe currently locked on
+let cafeMarkers = [];    // ✚ every cafe marker on the map, so the editor can clear and redraw them
 
 // ▲ Filter state
 let activeTags = new Set();   // tags currently switched on. A "Set" is a list with no duplicates
@@ -147,9 +152,10 @@ function addCafeMarkers() {
     // ★ Tapping a marker locks onto that cafe (replaces Lesson 1's popup)
     box.addEventListener("click", () => lockOnto(cafe));
 
-    new maplibregl.Marker({ element: box })
+    const marker = new maplibregl.Marker({ element: box })
       .setLngLat([cafe.lng, cafe.lat])
       .addTo(map);
+    cafeMarkers.push(marker);   // ✚ keep a list so the editor can remove them all later
 
     cafe.markerEl = box;   // ★ remember this cafe's marker so we can highlight it later
   });
@@ -348,8 +354,8 @@ function renderHUD() {
     <div class="more">
       ${
         // ● Photo, only if the cafe has one. If the file can't be found, "onerror" removes the box.
-        t.photo
-          ? `<div class="target-photo"><img src="${t.photo}" alt="" onerror="this.parentElement.remove()"></div>`
+        (t._localPhoto || t.photo)
+          ? `<div class="target-photo"><img src="${t._localPhoto || t.photo}" alt="" onerror="this.parentElement.remove()"></div>`
           : ""
       }
       <div class="target-stats">
@@ -359,6 +365,7 @@ function renderHUD() {
         <div><span>DRIVE (EST.)</span>${driveText}</div>
       </div>
       <div class="target-notes">${t.notes}</div>
+      <button class="edit-btn" id="edit-cafe">✎ EDIT CAFE</button>
 
       <div class="hud-label">NEXT NEAREST</div>
       <ol class="nearby">
@@ -381,6 +388,8 @@ function renderHUD() {
 
   // Make the new buttons/list items respond to taps
   document.getElementById("rescan").addEventListener("click", findMe);
+  // ✚ EDIT opens the editor (from editor.js) for this cafe
+  document.getElementById("edit-cafe").addEventListener("click", () => openEditor(t));
   document.querySelectorAll(".nearby li").forEach((li) => {
     li.addEventListener("click", () => {
       setPanelExpanded(false);   // ✦ fold the panel away so you can see the map fly to it

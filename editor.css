@@ -1,0 +1,291 @@
+/*
+  editor.css = the LOOK of the in-app editor (+ button, ⚙ settings, add/edit screens).
+  It reuses the colours defined at the top of style.css (--cyan, --bg, ...).
+*/
+
+/* ---------- Toolbar: + and ⚙, top right, on the same row as the filter chips ---------- */
+#tools {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 58px);
+  right: 14px;
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+.tool {
+  width: 36px;
+  height: 32px;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--cyan);
+  background: rgba(0, 20, 30, 0.85);
+  border: 1px solid var(--cyan);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+#tool-add { background: var(--cyan); color: var(--bg); font-weight: 700; font-size: 22px; }
+
+/* Leave room on the right of the chip row for the two buttons */
+#filters { right: 100px; padding-right: 0; }
+
+/* While the editor is open, hide the normal HUD so the screen isn't cluttered */
+body.editing #hud-bottom,
+body.editing #filters,
+body.editing #tools { display: none; }
+
+/* ---------- The editor sheet ---------- */
+#editor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 20;
+  padding: 16px 18px calc(env(safe-area-inset-bottom) + 18px);
+  background: rgba(3, 14, 22, 0.96);
+  border-top: 1px solid var(--cyan);
+  box-shadow: 0 -10px 40px rgba(0, 229, 255, 0.15);
+  backdrop-filter: blur(10px);
+}
+#editor[hidden] { display: none; }
+
+/* On a Mac: a panel on the right instead of a bottom sheet */
+@media (min-width: 800px) {
+  #editor {
+    left: auto;
+    top: 14px;
+    right: 14px;
+    bottom: 14px;
+    width: 420px;
+    max-height: none;
+    border: 1px solid var(--cyan-dim);
+  }
+}
+
+/* PIN STEP: shrink the sheet to a small bar so you can see and drag the pin */
+body.editor-pin #editor {
+  top: auto;
+  max-height: none;
+  height: auto;
+}
+@media (min-width: 800px) {
+  body.editor-pin #editor { top: auto; bottom: 14px; }
+}
+
+.ed-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-shadow: 0 0 8px var(--cyan);
+  margin-bottom: 14px;
+}
+.ed-x {
+  font-size: 18px;
+  color: var(--cyan);
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.ed-label {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 3px;
+  opacity: 0.7;
+  margin: 14px 0 6px;
+}
+.ed-label em, .ed-hint em { font-style: normal; opacity: 0.7; letter-spacing: 1px; }
+.ed-hint { font-family: system-ui, sans-serif; font-size: 12px; color: #9fcfdc; line-height: 1.45; margin: 6px 0; }
+
+.ed-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.ed-row > input { flex: 1; min-width: 0; margin: 0; }
+
+/* Text boxes. NOTE: 16px font is important. iPhones zoom the page in on anything smaller. */
+#editor input[type="text"],
+#editor input[type="search"],
+#editor input[type="password"],
+#editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  color: #e6fbff;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid var(--cyan-dim);
+  border-radius: 0;
+  padding: 10px 12px;
+  outline: none;
+  -webkit-appearance: none;
+}
+#editor input:focus, #editor textarea:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0, 229, 255, 0.3); }
+#editor .bad { border-color: #ff5c7a !important; box-shadow: 0 0 10px rgba(255, 92, 122, 0.4) !important; }
+#editor textarea { resize: vertical; }
+
+/* Buttons */
+.ed-btn {
+  font-family: "Orbitron", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px solid var(--cyan);
+  padding: 11px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-block;
+}
+.ed-btn.primary { background: var(--cyan); color: var(--bg); border: none; box-shadow: 0 0 14px rgba(0, 229, 255, 0.5); }
+.ed-btn.small { font-size: 9px; padding: 8px 10px; }
+.ed-btn.big { width: 100%; padding: 15px; font-size: 13px; }
+.ed-btn:disabled { opacity: 0.4; }
+
+.ed-link {
+  display: block;
+  margin: 14px auto 0;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  color: #9fcfdc;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ed-link.danger { color: #ff5c7a; }
+
+.ed-msg {
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  color: #cfefff;
+  padding: 10px 12px;
+  margin-top: 10px;
+  border-left: 3px solid var(--cyan);
+  background: rgba(0, 229, 255, 0.06);
+}
+.ed-msg.warn { border-left-color: #ffb547; color: #ffe2b0; }
+
+/* Search results */
+.ed-result {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+  padding: 11px 12px;
+  color: var(--cyan);
+  background: rgba(0, 229, 255, 0.05);
+  border: 1px solid var(--cyan-dim);
+  cursor: pointer;
+}
+.ed-result:hover, .ed-result:active { background: rgba(0, 229, 255, 0.14); }
+.ed-result span { display: block; }
+.r-name { font-family: "Orbitron", sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+.r-name em { font-style: normal; font-weight: 500; color: #ffb547; }
+.r-addr { font-family: system-ui, sans-serif; font-size: 12px; color: #9fcfdc; margin-top: 3px; }
+.r-hours { font-size: 9px; letter-spacing: 1.5px; margin-top: 5px; opacity: 0.8; }
+.ed-attrib { font-family: system-ui, sans-serif; font-size: 11px; color: #7fa9b5; text-align: right; margin-top: 8px; }
+
+/* Pin step bar */
+.ed-pinbar .ed-pin-text b { display: block; font-size: 13px; letter-spacing: 1px; margin-bottom: 4px; }
+.ed-pinbar .ed-pin-text span { font-family: system-ui, sans-serif; font-size: 13px; color: #9fcfdc; }
+.ed-pinbar .ed-row .ed-btn.primary { flex: 1; }
+
+/* The draggable pin */
+.edit-pin {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+.edit-pin div {
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border: 3px solid var(--cyan);
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 6px rgba(0, 229, 255, 0.25), 0 0 24px var(--cyan);
+  animation: pinpulse 1.4s ease-in-out infinite;
+}
+@keyframes pinpulse { 50% { box-shadow: 0 0 0 12px rgba(0, 229, 255, 0.08), 0 0 30px var(--cyan); } }
+
+/* Location line */
+.ed-loc { margin-top: 0; justify-content: space-between; }
+.ed-loc span { font-family: system-ui, sans-serif; font-size: 13px; color: #cfefff; }
+
+/* Opening hours */
+.ed-hours-table {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  row-gap: 4px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding: 8px 12px;
+  border: 1px solid var(--cyan-dim);
+}
+.ed-hours-table span:nth-child(odd) { opacity: 0.6; }
+.ed-hour-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; letter-spacing: 1px; }
+.ed-hour-row span { width: 38px; opacity: 0.7; }
+.ed-hour-row input { flex: 1; }
+
+/* Optional details (the <details> fold-out) */
+.ed-more { margin-top: 18px; border-top: 1px solid var(--cyan-dim); padding-top: 12px; }
+.ed-more summary {
+  font-size: 10px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  list-style: none;
+  padding: 6px 0;
+}
+.ed-more summary::-webkit-details-marker { display: none; }
+
+/* Rating 1-5 */
+.ed-rating { display: flex; gap: 8px; }
+.ed-num {
+  flex: 1;
+  height: 44px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px solid var(--cyan-dim);
+  cursor: pointer;
+}
+.ed-num.on { background: var(--cyan); color: var(--bg); box-shadow: 0 0 12px var(--cyan); }
+
+/* Tags reuse the .chip style from the filter bar */
+.ed-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Photo */
+.ed-photo img { width: 100%; max-height: 180px; object-fit: cover; border: 1px solid var(--cyan-dim); display: block; }
+
+.ed-save { margin-top: 22px; }
+
+/* Settings test results */
+.ed-status { font-family: system-ui, sans-serif; font-size: 12px; margin-top: 6px; color: #9fcfdc; }
+.ed-status .ok { color: #3dffa8; }
+.ed-status .bad { color: #ff5c7a; }
+
+/* EDIT CAFE button inside the HUD panel */
+.edit-btn {
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px dashed var(--cyan-dim);
+  cursor: pointer;
+}

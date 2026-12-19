@@ -1,0 +1,983 @@
+/*
+  editor.js = the IN-APP CAFE EDITOR.
+  Lets you add, edit and delete cafes from inside Jarvis, without touching code.
+
+  How it works, in plain terms:
+    1. FIND     You type a cafe name (or paste a Google Maps link). Google Places finds it,
+                including its address and opening hours.
+    2. CONFIRM  The map flies there with a draggable pin. Nudge it if needed.
+    3. DETAILS  Name and location are all you need. Rating, tags, notes and photo are optional.
+    4. SAVE     Jarvis rewrites cafes.js on your GitHub (and uploads the photo, if any).
+                GitHub Pages republishes the site about a minute later.
+
+  The two keys it needs (GitHub + Google) are stored ONLY on each device, in the browser's
+  own storage. They are never written into your public files.
+*/
+
+// =====================================================================
+// 1. CONFIG
+// =====================================================================
+const EDITOR_CONFIG = {
+  githubOwner: "brynerlee-industries",   // your GitHub username / organisation
+  githubRepo: "jarvis-cafes",            // the repository name
+  branch: "main",
+  cafesPath: "cafes.js",
+  photoFolder: "photos",
+  photoMaxSize: 1200,                    // longest side of an uploaded photo, in pixels
+  photoQuality: 0.8,                     // JPEG quality (0 to 1). 0.8 = good quality, small file
+};
+
+// Singapore's bounding box: Google search results are limited to inside this rectangle
+const SINGAPORE = { low: { latitude: 1.15, longitude: 103.59 }, high: { latitude: 1.48, longitude: 104.10 } };
+
+// The fields a cafe can have, in the order they're written to cafes.js
+const CAFE_FIELDS = ["id", "name", "lat", "lng", "rating", "notes", "tags", "hours", "photo", "placeId", "address"];
+
+// =====================================================================
+// 2. KEYS, stored on THIS device only (localStorage = the browser's own small notebook)
+// =====================================================================
+const KEYS = {
+  get github() { return readStore("jarvis.githubToken"); },
+  get google() { return readStore("jarvis.googleKey"); },
+};
+
+function readStore(name) {
+  try { return localStorage.getItem(name) || ""; } catch { return ""; }
+}
+function writeStore(name, value) {
+  try {
+    if (value) localStorage.setItem(name, value);
+    else localStorage.removeItem(name);
+  } catch { /* storage unavailable (e.g. private browsing): keys won't be remembered */ }
+}
+
+// =====================================================================
+// 3. GITHUB: read and write files in your repository
+// =====================================================================
+// GitHub stores file contents as "base64" (text-safe encoding). These two helpers convert,
+// and handle characters like "–" or "é" correctly.
+function utf8ToBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  bytes.forEach((b) => (binary += String.fromCharCode(b)));
+  return btoa(binary);
+}
+function base64ToUtf8(b64) {
+  const binary = atob(b64.replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+}
+
+async function github(path, { method = "GET", body } = {}) {
+  const { githubOwner, githubRepo, branch } = EDITOR_CONFIG;
+  let url = `https://api.github.com/repos/${githubOwner}/${githubRepo}/contents/${path}`;
+  if (method === "GET") url += `?ref=${branch}&t=${Date.now()}`;   // &t= stops the browser re-using an old copy
+
+  const res = await fetch(url, {
+    method,
+    cache: "no-store",
+    headers: {
+      Authorization: `Bearer ${KEYS.github}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const info = await res.json().catch(() => ({}));
+    if (res.status === 401) throw new Error("GitHub rejected the key. Check it in ⚙ Settings.");
+    if (res.status === 403 || res.status === 404)
+      throw new Error(`GitHub said "${info.message || res.status}". Check the key has Contents: Read and write on ${githubRepo}.`);
+    throw new Error(`GitHub error ${res.status}: ${info.message || res.statusText}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function githubReadText(path) {
+  const file = await github(path);
+  return { text: base64ToUtf8(file.content), sha: file.sha };
+}
+
+async function githubWrite(path, base64Content, message, sha) {
+  const body = { message, content: base64Content, branch: EDITOR_CONFIG.branch };
+  if (sha) body.sha = sha;   // "sha" = the version we're replacing. New files don't have one.
+  return github(path, { method: "PUT", body });
+}
+
+async function githubDelete(path, message) {
+  const file = await github(path);
+  return github(path, { method: "DELETE", body: { message, sha: file.sha, branch: EDITOR_CONFIG.branch } });
+}
+
+// Read cafes.js from GitHub and turn it back into a list of cafes.
+// "new Function(...)" runs the file's code (your own file) and hands back its CAFES list.
+async function loadCafesFromGitHub() {
+  const { text, sha } = await githubReadText(EDITOR_CONFIG.cafesPath);
+  const list = new Function(text + "\n;return CAFES;")();
+  return { list, sha };
+}
+
+// =====================================================================
+// 4. WRITING cafes.js
+// =====================================================================
+// Turn the list of cafes back into a tidy, hand-editable cafes.js file.
+function serializeCafes(list) {
+  const header = `/*
+  cafes.js = YOUR DATA.
+  Jarvis's in-app editor (the + button) now writes this file for you.
+  You can still edit it by hand. Comments you add INSIDE the list will be lost
+  the next time the app saves, so keep notes in the "notes" field instead.
+
+  Each { ... } block is one cafe. Fields:
+    id       unique code the app uses to tell cafes apart (don't change)
+    name     cafe name
+    lat/lng  position (latitude, longitude)
+    rating   1 to 5
+    notes    your notes
+    tags     e.g. ["wifi", "quiet"]
+    hours    e.g. { daily: "08:00-18:00", sun: "closed" }
+    photo    e.g. "photos/rogue-cafe.jpg"
+    placeId  Google's code for the cafe (used to refresh hours)
+    address  street address from Google
+*/
+
+const CAFES = [
+`;
+  const rows = list.map((cafe) => {
+    const lines = [];
+    const keys = [...CAFE_FIELDS, ...Object.keys(cafe).filter((k) => !CAFE_FIELDS.includes(k))];
+    keys.forEach((key) => {
+      if (key.startsWith("_") || ["distance", "markerEl", "marker"].includes(key)) return;   // runtime-only
+      if (cafe[key] === undefined) return;
+      lines.push(`    ${key}: ${formatValue(cafe[key])},`);
+    });
+    return "  {\n" + lines.join("\n") + "\n  },";
+  });
+  return header + rows.join("\n") + "\n];\n";
+}
+
+function formatValue(value) {
+  if (Array.isArray(value)) return "[" + value.map((v) => JSON.stringify(v)).join(", ") + "]";
+  if (value && typeof value === "object") {
+    const parts = Object.entries(value).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+    return parts.length ? "{ " + parts.join(", ") + " }" : "{}";
+  }
+  return JSON.stringify(value);
+}
+
+// =====================================================================
+// 5. GOOGLE PLACES: search + opening hours
+// =====================================================================
+async function googleSearch(query, nearPoint) {
+  const body = { textQuery: query, pageSize: 6, languageCode: "en", regionCode: "SG" };
+  if (nearPoint) {
+    // From a Google Maps link: search near the link's exact spot
+    body.locationBias = { circle: { center: { latitude: nearPoint.lat, longitude: nearPoint.lng }, radius: 300 } };
+  } else {
+    body.locationRestriction = { rectangle: SINGAPORE };   // only results inside Singapore
+  }
+
+  const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": KEYS.google,
+      // Only ask for the fields we need (Google charges by which fields you request)
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.regularOpeningHours",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data.error?.message || res.statusText;
+    throw new Error(`Google said: ${msg}`);
+  }
+  return (data.places || []).map((p) => ({
+    placeId: p.id,
+    name: p.displayName?.text || "Unnamed",
+    address: p.formattedAddress || "",
+    lat: p.location.latitude,
+    lng: p.location.longitude,
+    hours: googleHoursToJarvis(p.regularOpeningHours),
+  }));
+}
+
+// Google gives hours as "periods": [{ open: {day, hour, minute}, close: {day, hour, minute} }, ...]
+// with day 0 = Sunday. Convert to Jarvis's format: { daily: "08:00-18:00", sun: "closed" }.
+function googleHoursToJarvis(opening) {
+  if (!opening || !opening.periods || opening.periods.length === 0) return {};
+  const pad = (n) => String(n).padStart(2, "0");
+  const time = (t) => `${pad(t.hour ?? 0)}:${pad(t.minute ?? 0)}`;
+  const perDay = { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] };
+
+  opening.periods.forEach((p) => {
+    const day = DAY_KEYS[p.open.day];
+    // No "close" = open 24 hours
+    const range = p.close ? `${time(p.open)}-${time(p.close)}` : "00:00-24:00";
+    perDay[day].push(range);
+  });
+
+  const values = {};
+  Object.keys(perDay).forEach((day) => {
+    values[day] = perDay[day].length ? perDay[day].join(", ") : "closed";
+  });
+  return compressHours(values);
+}
+
+// { mon: "08:00-18:00", tue: "08:00-18:00", ..., sun: "closed" }
+//   → { daily: "08:00-18:00", sun: "closed" }
+// The most common value becomes "daily"; only the days that differ are listed.
+function compressHours(values) {
+  const counts = {};
+  Object.values(values).forEach((v) => (counts[v] = (counts[v] || 0) + 1));
+  const daily = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const result = { daily };
+  ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].forEach((day) => {
+    if (values[day] !== daily) result[day] = values[day];
+  });
+  return result;
+}
+
+// The reverse: { daily, sun } → a value for every day (or "" if unknown)
+function expandHours(hours) {
+  const out = {};
+  ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].forEach((day) => {
+    out[day] = day in (hours || {}) ? hours[day] : (hours || {}).daily ?? "";
+  });
+  return out;
+}
+
+// Read a Google Maps link. Returns { name, lat, lng }, or { shortLink: true }, or null.
+function parseGoogleMapsLink(text) {
+  const t = text.trim();
+  if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t)) return { shortLink: true };
+  if (!/^https?:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(t)) return null;
+
+  let name = null, lat = null, lng = null;
+  const place = t.match(/\/maps\/place\/([^/@?]+)/);
+  if (place) name = decodeURIComponent(place[1].replace(/\+/g, " "));
+
+  // "!3d1.2864!4d103.8483" is the cafe's exact pin; "@1.28,103.84" is just where the map was looking
+  const pin = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  const view = t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  const q = t.match(/[?&]q=(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  const coords = pin || q || view;
+  if (coords) { lat = parseFloat(coords[1]); lng = parseFloat(coords[2]); }
+
+  if (!name) {
+    const query = t.match(/[?&](?:q|query)=([^&]+)/);
+    if (query && !q) name = decodeURIComponent(query[1].replace(/\+/g, " "));
+  }
+  return { name, lat, lng };
+}
+
+// =====================================================================
+// 6. PHOTOS: shrink before upload
+// =====================================================================
+// A phone photo can be 4-5 MB. This redraws it at max 1200 px on its longest side as a JPEG
+// (usually 150-300 KB), so the app stays fast on mobile data.
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, EDITOR_CONFIG.photoMaxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", EDITOR_CONFIG.photoQuality));   // "data:image/jpeg;base64,...."
+    };
+    img.onerror = () => reject(new Error("Couldn't read that photo. Try a JPEG or PNG."));
+    img.src = url;
+  });
+}
+
+// =====================================================================
+// 7. SMALL HELPERS
+// =====================================================================
+// Make text safe to put inside HTML (so a name like "Tom & Jerry's" can't break the page)
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// "Nylon Coffee Roasters" → "nylon-coffee-roasters"
+function slugify(text) {
+  return (
+    String(text).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "cafe"
+  );
+}
+
+// Tags: lowercase, spaces → hyphens, so "Laptop Friendly" and "laptop-friendly" become one tag
+function cleanTag(text) {
+  return String(text).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+}
+
+function sameCafe(a, b) {
+  if (!a || !b) return false;
+  if (a.id && b.id) return a.id === b.id;
+  return a.name === b.name;
+}
+
+const DAY_LABELS = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+const HOURS_PATTERN = /^(closed|\d{2}:\d{2}-\d{2}:\d{2}(\s*,\s*\d{2}:\d{2}-\d{2}:\d{2})*)$/i;
+
+// =====================================================================
+// 8. EDITOR STATE
+// =====================================================================
+// "state" holds everything about the cafe being added/edited, until you press SAVE.
+let editor = null;   // null = editor closed
+
+function openEditor(existingCafe) {
+  if (!KEYS.github) {
+    openSettings("To add or edit cafes, first connect Jarvis to your GitHub.");
+    return;
+  }
+  editor = {
+    mode: existingCafe ? "edit" : "add",
+    original: existingCafe || null,
+    draft: existingCafe
+      ? { ...pick(existingCafe), tags: [...(existingCafe.tags || [])], hours: { ...(existingCafe.hours || {}) } }
+      : { name: "", lat: null, lng: null, rating: null, notes: "", tags: [], hours: {}, photo: "" },
+    newPhoto: null,         // a freshly chosen photo, as "data:image/jpeg;base64,..."
+    removePhoto: false,
+    editingHours: false,
+    pin: null,              // the draggable map pin
+  };
+  document.body.classList.add("editing");
+  if (editor.mode === "add") showFindStep();
+  else showDetailsStep();
+}
+
+// Copy only the saved fields (not runtime things like distance or the marker)
+function pick(cafe) {
+  const out = {};
+  Object.keys(cafe).forEach((k) => {
+    if (!k.startsWith("_") && !["distance", "markerEl", "marker"].includes(k)) out[k] = cafe[k];
+  });
+  return out;
+}
+
+function closeEditor() {
+  if (editor && editor.pin) editor.pin.remove();
+  editor = null;
+  document.body.classList.remove("editing", "editor-pin");
+  sheet().innerHTML = "";
+  sheet().hidden = true;
+}
+
+// The editor's container. Created once, on first use.
+function sheet() {
+  let el = document.getElementById("editor");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "editor";
+    el.hidden = true;
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function showSheet(html) {
+  const el = sheet();
+  el.hidden = false;
+  el.innerHTML = html;
+  el.scrollTop = 0;
+  el.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeEditor));
+  return el;
+}
+
+// =====================================================================
+// 9. STEP 1: FIND
+// =====================================================================
+function showFindStep(message) {
+  document.body.classList.remove("editor-pin");
+  const el = showSheet(`
+    <div class="ed-head"><span>+ ADD CAFE</span><button class="ed-x" data-close>✕</button></div>
+    <label class="ed-label" for="ed-query">CAFE NAME OR GOOGLE MAPS LINK</label>
+    <form class="ed-row" id="ed-find">
+      <input id="ed-query" type="search" placeholder="e.g. Nylon Coffee" autocomplete="off" enterkeyhint="search">
+      <button class="ed-btn primary" type="submit">SEARCH</button>
+    </form>
+    <div id="ed-results">${message ? `<div class="ed-msg">${message}</div>` : ""}</div>
+    <button class="ed-link" id="ed-manual">Can't find it? Place a pin manually</button>
+  `);
+
+  const input = el.querySelector("#ed-query");
+  setTimeout(() => input.focus(), 50);
+
+  el.querySelector("#ed-find").addEventListener("submit", async (e) => {
+    e.preventDefault();   // stop the form reloading the page
+    await runSearch(input.value);
+  });
+
+  el.querySelector("#ed-manual").addEventListener("click", () => {
+    const c = map.getCenter();
+    Object.assign(editor.draft, { lat: c.lat, lng: c.lng });
+    showPinStep("Drag the pin onto the cafe, then type its name on the next screen.");
+  });
+}
+
+async function runSearch(rawText) {
+  const results = document.getElementById("ed-results");
+  const text = rawText.trim();
+  if (!text) return;
+
+  if (!KEYS.google) {
+    results.innerHTML = `<div class="ed-msg warn">Searching needs a Google key. Add one in ⚙ Settings, or place the pin manually below.</div>`;
+    return;
+  }
+
+  // Is it a link?
+  let query = text, near = null;
+  const link = parseGoogleMapsLink(text);
+  if (link && link.shortLink) {
+    results.innerHTML = `<div class="ed-msg warn">That's a short share link, which web apps can't open.
+      Search by the cafe's name instead, or on your Mac open the link and copy the full address from the browser bar.</div>`;
+    return;
+  }
+  if (link) {
+    if (!link.name && link.lat == null) {
+      results.innerHTML = `<div class="ed-msg warn">Couldn't read a cafe from that link. Try searching by name.</div>`;
+      return;
+    }
+    query = link.name || "cafe";
+    if (link.lat != null) near = { lat: link.lat, lng: link.lng };
+  }
+
+  results.innerHTML = `<div class="ed-msg">SCANNING…</div>`;
+  try {
+    const places = await googleSearch(query, near);
+    if (places.length === 0) {
+      results.innerHTML = `<div class="ed-msg">No matches in Singapore. Try a different spelling, or place the pin manually.</div>`;
+      return;
+    }
+    results.innerHTML =
+      places
+        .map((p, i) => {
+          const known = Object.keys(p.hours).length > 0;
+          const already = CAFES.some((c) => c.placeId && c.placeId === p.placeId);
+          return `<button class="ed-result" data-i="${i}">
+                    <span class="r-name">${esc(p.name)}${already ? ' <em>· already saved</em>' : ""}</span>
+                    <span class="r-addr">${esc(p.address)}</span>
+                    <span class="r-hours">${known ? "◉ Opening hours found" : "○ No opening hours listed"}</span>
+                  </button>`;
+        })
+        .join("") + `<div class="ed-attrib">Results from Google Maps</div>`;
+
+    results.querySelectorAll(".ed-result").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = places[btn.dataset.i];
+        Object.assign(editor.draft, {
+          name: p.name, lat: p.lat, lng: p.lng, placeId: p.placeId, address: p.address, hours: p.hours,
+        });
+        showPinStep();
+      });
+    });
+  } catch (err) {
+    results.innerHTML = `<div class="ed-msg warn">${esc(err.message)}</div>`;
+  }
+}
+
+// =====================================================================
+// 10. STEP 2: CONFIRM THE PIN
+// =====================================================================
+function showPinStep(hint) {
+  document.body.classList.add("editor-pin");
+  const el = showSheet(`
+    <div class="ed-pinbar">
+      <div class="ed-pin-text">
+        <b>${esc(editor.draft.name || "NEW CAFE")}</b>
+        <span>${esc(hint || "Drag the pin if it isn't on the cafe's entrance.")}</span>
+      </div>
+      <div class="ed-row">
+        <button class="ed-btn" id="ed-back">BACK</button>
+        <button class="ed-btn primary" id="ed-confirm">CONFIRM LOCATION</button>
+      </div>
+    </div>
+  `);
+
+  // The draggable pin
+  if (editor.pin) editor.pin.remove();
+  const pinEl = document.createElement("div");
+  pinEl.className = "edit-pin";
+  pinEl.innerHTML = "<div></div>";
+  editor.pin = new maplibregl.Marker({ element: pinEl, draggable: true })
+    .setLngLat([editor.draft.lng, editor.draft.lat])
+    .addTo(map);
+  map.flyTo({ center: [editor.draft.lng, editor.draft.lat], zoom: 18, pitch: 40, duration: 1800,
+              padding: { top: 60, bottom: 160, left: 20, right: 20 } });
+
+  el.querySelector("#ed-back").addEventListener("click", () => {
+    editor.pin.remove();
+    editor.pin = null;
+    if (editor.mode === "add") showFindStep();
+    else showDetailsStep();
+  });
+  el.querySelector("#ed-confirm").addEventListener("click", () => {
+    const pos = editor.pin.getLngLat();
+    editor.draft.lat = Number(pos.lat.toFixed(6));   // 6 decimal places ≈ 10 cm. Plenty.
+    editor.draft.lng = Number(pos.lng.toFixed(6));
+    editor.pin.remove();
+    editor.pin = null;
+    showDetailsStep();
+  });
+}
+
+// =====================================================================
+// 11. STEP 3: DETAILS + SAVE
+// =====================================================================
+function showDetailsStep(message) {
+  document.body.classList.remove("editor-pin");
+  const d = editor.draft;
+  const isEdit = editor.mode === "edit";
+  const allTags = [...new Set([...CAFES.flatMap((c) => c.tags || []), ...d.tags])].sort();
+  const photoSrc = editor.newPhoto || (!editor.removePhoto && (editor.original?._localPhoto || d.photo)) || "";
+  const halfRating = d.rating != null && !Number.isInteger(d.rating);
+
+  const el = showSheet(`
+    <div class="ed-head"><span>${isEdit ? "✎ EDIT CAFE" : "+ ADD CAFE"}</span><button class="ed-x" data-close>✕</button></div>
+    ${message ? `<div class="ed-msg warn">${message}</div>` : ""}
+
+    <label class="ed-label" for="ed-name">NAME</label>
+    <input id="ed-name" type="text" value="${esc(d.name)}" placeholder="Cafe name">
+
+    <div class="ed-label">LOCATION</div>
+    <div class="ed-row ed-loc">
+      <span>${d.address ? esc(d.address) : `${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}`}</span>
+      <button class="ed-btn small" id="ed-move">MOVE PIN</button>
+    </div>
+
+    <div class="ed-label">OPENING HOURS</div>
+    <div id="ed-hours">${hoursHtml()}</div>
+
+    <details class="ed-more" ${isEdit ? "open" : ""}>
+      <summary>${isEdit ? "DETAILS" : "＋ ADD DETAILS (OPTIONAL): RATING, TAGS, NOTES, PHOTO"}</summary>
+
+      <div class="ed-label">RATING${halfRating ? ` <em>(currently ${d.rating}; tap to change)</em>` : ""}</div>
+      <div class="ed-rating">
+        ${[1, 2, 3, 4, 5].map((n) => `<button class="ed-num ${d.rating === n ? "on" : ""}" data-n="${n}">${n}</button>`).join("")}
+      </div>
+
+      <div class="ed-label">TAGS <em>(tap to toggle)</em></div>
+      <div class="ed-tags" id="ed-tags">
+        ${allTags.map((tag) => `<button class="chip ${d.tags.includes(tag) ? "on" : ""}" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("")}
+      </div>
+      <form class="ed-row" id="ed-newtag">
+        <input id="ed-tag-input" type="text" placeholder="New tag, e.g. outdoor seating" autocomplete="off" enterkeyhint="done">
+        <button class="ed-btn small" type="submit">ADD TAG</button>
+      </form>
+
+      <label class="ed-label" for="ed-notes">NOTES</label>
+      <textarea id="ed-notes" rows="3" placeholder="e.g. Get the iced latte">${esc(d.notes)}</textarea>
+
+      <div class="ed-label">PHOTO</div>
+      <div class="ed-photo">
+        ${photoSrc ? `<img src="${esc(photoSrc)}" alt="">` : ""}
+        <div class="ed-row">
+          <label class="ed-btn small">${photoSrc ? "CHANGE PHOTO" : "ADD PHOTO"}
+            <input id="ed-photo-input" type="file" accept="image/*" hidden>
+          </label>
+          ${photoSrc ? `<button class="ed-btn small" id="ed-photo-remove">REMOVE</button>` : ""}
+        </div>
+      </div>
+    </details>
+
+    <div class="ed-save">
+      <button class="ed-btn primary big" id="ed-save">${isEdit ? "SAVE CHANGES" : "SAVE CAFE"}</button>
+      ${isEdit ? `<button class="ed-link danger" id="ed-delete">Delete this cafe</button>` : ""}
+    </div>
+    <div id="ed-progress"></div>
+  `);
+
+  // --- wire up the buttons ---
+  el.querySelector("#ed-move").addEventListener("click", () => {
+    collectForm();
+    showPinStep();
+  });
+
+  wireHours();
+
+  el.querySelectorAll(".ed-num").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const n = Number(btn.dataset.n);
+      d.rating = d.rating === n ? null : n;   // tap the same number again to clear it
+      el.querySelectorAll(".ed-num").forEach((b) => b.classList.toggle("on", Number(b.dataset.n) === d.rating));
+    })
+  );
+
+  el.querySelector("#ed-tags").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    const tag = chip.dataset.tag;
+    d.tags = d.tags.includes(tag) ? d.tags.filter((t) => t !== tag) : [...d.tags, tag];
+    chip.classList.toggle("on", d.tags.includes(tag));
+  });
+
+  el.querySelector("#ed-newtag").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = el.querySelector("#ed-tag-input");
+    const tag = cleanTag(input.value);
+    if (!tag) return;
+    if (!d.tags.includes(tag)) d.tags.push(tag);
+    const box = el.querySelector("#ed-tags");
+    if (!box.querySelector(`[data-tag="${tag}"]`)) {
+      box.insertAdjacentHTML("beforeend", `<button class="chip on" data-tag="${esc(tag)}">${esc(tag)}</button>`);
+    } else {
+      box.querySelector(`[data-tag="${tag}"]`).classList.add("on");
+    }
+    input.value = "";
+  });
+
+  el.querySelector("#ed-photo-input").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    collectForm();
+    try {
+      editor.newPhoto = await shrinkPhoto(file);
+      editor.removePhoto = false;
+      showDetailsStep();
+      sheet().querySelector(".ed-more").open = true;
+    } catch (err) {
+      showDetailsStep(esc(err.message));
+    }
+  });
+
+  const removeBtn = el.querySelector("#ed-photo-remove");
+  if (removeBtn) removeBtn.addEventListener("click", () => {
+    collectForm();
+    editor.newPhoto = null;
+    editor.removePhoto = true;
+    showDetailsStep();
+    sheet().querySelector(".ed-more").open = true;
+  });
+
+  el.querySelector("#ed-save").addEventListener("click", saveCafe);
+  const del = el.querySelector("#ed-delete");
+  if (del) del.addEventListener("click", deleteCafe);
+}
+
+// ----- Opening hours section -----
+function hoursHtml() {
+  const d = editor.draft;
+  const days = expandHours(d.hours);
+  const known = Object.values(days).some((v) => v);
+
+  if (editor.editingHours) {
+    return `
+      <div class="ed-hours-edit">
+        ${Object.keys(days).map((day) => `
+          <label class="ed-hour-row">
+            <span>${DAY_LABELS[day]}</span>
+            <input data-day="${day}" type="text" value="${esc(days[day])}" placeholder="08:00-18:00 or closed" autocomplete="off">
+          </label>`).join("")}
+        <div class="ed-hint">24-hour time. Lunch break: 08:00-12:00, 14:00-18:00. Leave all blank if unknown.</div>
+      </div>
+      <div class="ed-row"><button class="ed-btn small" id="ed-hours-done">DONE</button></div>`;
+  }
+
+  const table = known
+    ? `<div class="ed-hours-table">${Object.keys(days).map((day) =>
+        `<span>${DAY_LABELS[day]}</span><span>${days[day] ? esc(days[day]) : "?"}</span>`).join("")}</div>`
+    : `<div class="ed-hint">No opening hours yet.</div>`;
+
+  return `${table}
+    <div class="ed-row">
+      ${d.placeId && KEYS.google ? `<button class="ed-btn small" id="ed-hours-refresh">↻ REFRESH FROM GOOGLE</button>` : ""}
+      <button class="ed-btn small" id="ed-hours-edit">EDIT MANUALLY</button>
+    </div>`;
+}
+
+function wireHours() {
+  const box = document.getElementById("ed-hours");
+  const editBtn = box.querySelector("#ed-hours-edit");
+  if (editBtn) editBtn.addEventListener("click", () => {
+    editor.editingHours = true;
+    box.innerHTML = hoursHtml();
+    wireHours();
+  });
+
+  const doneBtn = box.querySelector("#ed-hours-done");
+  if (doneBtn) doneBtn.addEventListener("click", () => {
+    if (!readHoursInputs()) return;
+    editor.editingHours = false;
+    box.innerHTML = hoursHtml();
+    wireHours();
+  });
+
+  const refresh = box.querySelector("#ed-hours-refresh");
+  if (refresh) refresh.addEventListener("click", async () => {
+    refresh.textContent = "SCANNING…";
+    try {
+      const d = editor.draft;
+      const places = await googleSearch(d.name, { lat: d.lat, lng: d.lng });
+      const match = places.find((p) => p.placeId === d.placeId) || places[0];
+      if (!match) throw new Error("Google couldn't find this cafe any more.");
+      d.hours = match.hours;
+      box.innerHTML = hoursHtml();
+      wireHours();
+    } catch (err) {
+      refresh.textContent = "↻ REFRESH FROM GOOGLE";
+      box.insertAdjacentHTML("beforeend", `<div class="ed-msg warn">${esc(err.message)}</div>`);
+    }
+  });
+}
+
+// Read the 7 manual hour boxes. Returns false (and highlights the box) if one is invalid.
+function readHoursInputs() {
+  const inputs = [...document.querySelectorAll(".ed-hour-row input")];
+  if (inputs.length === 0) return true;
+  const values = {};
+  for (const input of inputs) {
+    const v = input.value.trim();
+    if (v && !HOURS_PATTERN.test(v)) {
+      input.classList.add("bad");
+      input.focus();
+      return false;
+    }
+    input.classList.remove("bad");
+    values[input.dataset.day] = v.toLowerCase() === "closed" ? "closed" : v;
+  }
+  if (Object.values(values).every((v) => !v)) {
+    editor.draft.hours = {};
+  } else {
+    // Unknown days count as "closed" so the file stays consistent
+    Object.keys(values).forEach((day) => (values[day] = values[day] || "closed"));
+    editor.draft.hours = compressHours(values);
+  }
+  return true;
+}
+
+// Copy what's typed in the form into the draft (before leaving the screen or saving)
+function collectForm() {
+  const el = sheet();
+  const name = el.querySelector("#ed-name");
+  if (name) editor.draft.name = name.value.trim();
+  const notes = el.querySelector("#ed-notes");
+  if (notes) editor.draft.notes = notes.value.trim();
+  if (editor.editingHours) {
+    if (!readHoursInputs()) return false;
+    editor.editingHours = false;
+  }
+  return true;
+}
+
+function progress(text, isError) {
+  const p = document.getElementById("ed-progress");
+  if (p) p.innerHTML = `<div class="ed-msg ${isError ? "warn" : ""}">${text}</div>`;
+}
+
+function setSaving(on) {
+  sheet().querySelectorAll("button, input, textarea").forEach((b) => (b.disabled = on));
+}
+
+// ----- SAVE -----
+async function saveCafe() {
+  if (!collectForm()) return;
+  const d = editor.draft;
+  if (!d.name) {
+    sheet().querySelector("#ed-name").classList.add("bad");
+    sheet().querySelector("#ed-name").focus();
+    return;
+  }
+  if (d.rating == null) delete d.rating;
+  if (!d.id) d.id = `${slugify(d.name)}-${Date.now().toString(36).slice(-4)}`;
+
+  setSaving(true);
+  try {
+    // 1. Upload the new photo (if any)
+    let localPhoto = null;
+    if (editor.newPhoto) {
+      progress("UPLOADING PHOTO…");
+      const path = `${EDITOR_CONFIG.photoFolder}/${slugify(d.name)}-${Date.now().toString(36)}.jpg`;
+      await githubWrite(path, editor.newPhoto.split(",")[1], `Add photo for ${d.name}`);
+      await deleteOldPhoto(d.photo);
+      d.photo = path;
+      localPhoto = editor.newPhoto;   // show it right away, before GitHub Pages publishes it
+    } else if (editor.removePhoto && d.photo) {
+      await deleteOldPhoto(d.photo);
+      d.photo = "";
+    }
+
+    // 2. Read the LATEST cafes.js from GitHub, update it, write it back
+    progress("SAVING TO GITHUB…");
+    const { list, sha } = await loadCafesFromGitHub();
+    const index = editor.original ? list.findIndex((c) => sameCafe(c, editor.original)) : -1;
+    const saved = pick(d);
+    if (index >= 0) list[index] = saved;
+    else list.push(saved);
+    const verb = index >= 0 ? "Update" : "Add";
+    await githubWrite(EDITOR_CONFIG.cafesPath, utf8ToBase64(serializeCafes(list)), `${verb} ${d.name}`, sha);
+
+    // 3. Update the app straight away
+    if (localPhoto) saved._localPhoto = localPhoto;
+    else if (editor.original?._localPhoto && !editor.removePhoto) saved._localPhoto = editor.original._localPhoto;
+    replaceCafes(list, saved.id);
+    closeEditor();
+    setStatus(`${verb === "Add" ? "Added" : "Updated"} ${d.name}. Live for everyone in about a minute.`);
+    SOUNDS.lock();
+  } catch (err) {
+    setSaving(false);
+    progress(esc(err.message), true);
+  }
+}
+
+async function deleteOldPhoto(path) {
+  if (!path) return;
+  try { await githubDelete(path, `Remove old photo ${path}`); }
+  catch { /* the old photo may already be gone; that's fine */ }
+}
+
+// ----- DELETE -----
+async function deleteCafe() {
+  const d = editor.draft;
+  // confirm() shows the phone's built-in "OK / Cancel" box
+  if (!confirm(`Delete ${d.name}? (You could still recover it from GitHub's history.)`)) return;
+  setSaving(true);
+  try {
+    progress("DELETING…");
+    const { list, sha } = await loadCafesFromGitHub();
+    const remaining = list.filter((c) => !sameCafe(c, editor.original));
+    await githubWrite(EDITOR_CONFIG.cafesPath, utf8ToBase64(serializeCafes(remaining)), `Delete ${d.name}`, sha);
+    await deleteOldPhoto(d.photo);
+    targetCafe = null;
+    replaceCafes(remaining);
+    closeEditor();
+    setStatus(`Deleted ${d.name}.`);
+  } catch (err) {
+    setSaving(false);
+    progress(esc(err.message), true);
+  }
+}
+
+// =====================================================================
+// 12. REFRESH THE APP AFTER A CHANGE
+// =====================================================================
+// Swap in a new list of cafes, then redraw markers, filter chips and the HUD.
+function replaceCafes(newList, focusId) {
+  // Keep instant-preview photos from the old list
+  const localPhotos = {};
+  CAFES.forEach((c) => { if (c._localPhoto && c.id) localPhotos[c.id] = c._localPhoto; });
+  newList.forEach((c) => { if (!c._localPhoto && localPhotos[c.id]) c._localPhoto = localPhotos[c.id]; });
+
+  // CAFES is a "const", so we can't point it at a new list, but we CAN empty it and refill it
+  const previousTarget = targetCafe;
+  CAFES.splice(0, CAFES.length, ...newList);
+
+  if (!mapLoaded) return;   // the map isn't ready yet; it will draw the markers itself when it is
+
+  cafeMarkers.forEach((m) => m.remove());
+  cafeMarkers = [];
+  addCafeMarkers();
+
+  // Drop any active filter whose tag no longer exists
+  const existing = new Set(CAFES.flatMap((c) => c.tags || []));
+  [...activeTags].forEach((t) => { if (!existing.has(t)) activeTags.delete(t); });
+  buildFilterBar();
+  refreshMarkers();
+
+  const focus = focusId && CAFES.find((c) => c.id === focusId);
+  if (focus) {
+    if (!passesFilters(focus)) { activeTags.clear(); openNowOnly = false; refreshMarkers(); updateFilterBar(); }
+    hudReady = true;
+    setPanelExpanded(false);   // fold the panel away so you can see the cafe on the map
+    lockOnto(focus);
+    return;
+  }
+  targetCafe = previousTarget ? CAFES.find((c) => sameCafe(c, previousTarget)) || null : null;
+  applyFilters();
+  if (targetCafe) setStatus(`${CAFES.length} cafes synced`);
+}
+
+// When Jarvis opens on a device that has a GitHub key, load the newest cafes.js straight from
+// GitHub. That skips the 1-minute publishing delay and any old copy the browser kept.
+async function syncFromGitHub() {
+  if (!KEYS.github) return;
+  try {
+    const { list } = await loadCafesFromGitHub();
+    replaceCafes(list);
+  } catch (err) {
+    setStatus("Couldn't sync with GitHub: " + err.message);
+  }
+}
+
+// =====================================================================
+// 13. SETTINGS (the ⚙ button)
+// =====================================================================
+function openSettings(message) {
+  document.body.classList.add("editing");
+  const el = showSheet(`
+    <div class="ed-head"><span>⚙ SETTINGS</span><button class="ed-x" data-close>✕</button></div>
+    ${message ? `<div class="ed-msg">${esc(message)}</div>` : ""}
+    <div class="ed-hint">These keys are saved on <b>this device only</b>, never in your public files.
+      Your iPhone's home-screen app has its own storage, separate from Safari's, so enter them inside the app itself.</div>
+
+    <label class="ed-label" for="ed-gh">GITHUB ACCESS KEY <em>(needed to save)</em></label>
+    <input id="ed-gh" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(KEYS.github)}">
+    <div class="ed-status" id="ed-gh-status"></div>
+
+    <label class="ed-label" for="ed-gg">GOOGLE PLACES KEY <em>(needed to search)</em></label>
+    <input id="ed-gg" type="password" autocomplete="off" placeholder="AIza…" value="${esc(KEYS.google)}">
+    <div class="ed-status" id="ed-gg-status"></div>
+
+    <div class="ed-save">
+      <button class="ed-btn primary big" id="ed-test">TEST &amp; SAVE</button>
+      <button class="ed-link danger" id="ed-forget">Remove both keys from this device</button>
+    </div>
+  `);
+
+  el.querySelector("#ed-test").addEventListener("click", async () => {
+    writeStore("jarvis.githubToken", el.querySelector("#ed-gh").value.trim());
+    writeStore("jarvis.googleKey", el.querySelector("#ed-gg").value.trim());
+    const ghStatus = el.querySelector("#ed-gh-status");
+    const ggStatus = el.querySelector("#ed-gg-status");
+
+    if (KEYS.github) {
+      ghStatus.textContent = "Testing…";
+      try {
+        const { list } = await loadCafesFromGitHub();
+        ghStatus.innerHTML = `<span class="ok">✓ Connected. ${list.length} cafes in cafes.js</span>`;
+        replaceCafes(list);
+      } catch (err) {
+        ghStatus.innerHTML = `<span class="bad">✗ ${esc(err.message)}</span>`;
+      }
+    } else ghStatus.textContent = "Not set";
+
+    if (KEYS.google) {
+      ggStatus.textContent = "Testing…";
+      try {
+        const r = await googleSearch("coffee Tanjong Pagar");
+        ggStatus.innerHTML = `<span class="ok">✓ Working. Test search found ${r.length} places</span>`;
+      } catch (err) {
+        ggStatus.innerHTML = `<span class="bad">✗ ${esc(err.message)}</span>`;
+      }
+    } else ggStatus.textContent = "Not set";
+  });
+
+  el.querySelector("#ed-forget").addEventListener("click", () => {
+    writeStore("jarvis.githubToken", "");
+    writeStore("jarvis.googleKey", "");
+    el.querySelector("#ed-gh").value = "";
+    el.querySelector("#ed-gg").value = "";
+    el.querySelector("#ed-gh-status").textContent = "Removed";
+    el.querySelector("#ed-gg-status").textContent = "Removed";
+  });
+}
+
+// =====================================================================
+// 14. TOOLBAR: the + and ⚙ buttons (top right)
+// =====================================================================
+function buildToolbar() {
+  const bar = document.createElement("div");
+  bar.id = "tools";
+  bar.innerHTML = `
+    <button class="tool" id="tool-add" title="Add a cafe">+</button>
+    <button class="tool" id="tool-settings" title="Settings">⚙</button>`;
+  document.body.appendChild(bar);
+  bar.querySelector("#tool-add").addEventListener("click", () => openEditor(null));
+  bar.querySelector("#tool-settings").addEventListener("click", () => openSettings());
+}
+
+buildToolbar();
+syncFromGitHub();
