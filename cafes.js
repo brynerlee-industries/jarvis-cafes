@@ -1,19 +1,20 @@
 /*
-  cafes.js = YOUR DATA. This is the only file you'll edit regularly.
-  Think of it as a spreadsheet: each { ... } block is one row, each field is a column.
+  cafes.js = YOUR DATA.
+  Jarvis's in-app editor (the + button) now writes this file for you.
+  You can still edit it by hand. Comments you add INSIDE the list will be lost
+  the next time the app saves, so keep notes in the "notes" field instead.
 
-  HOW TO GET A CAFE'S COORDINATES:
-  In Google Maps on your Mac, right-click the cafe's spot on the map.
-  The first line of the menu is two numbers like 1.28470, 103.83200. Click it to copy.
-  The first number is lat (latitude), the second is lng (longitude).
-
-  RULES THAT TRIP UP BEGINNERS:
-  - Text goes inside quotes: "like this"
-  - Every row ends with a comma after its closing }
-  - Tags go inside square brackets: ["wifi", "quiet"]
-
-  These 4 are SAMPLE rows placed in real neighbourhoods. Replace them with your cafes.
-  (hours and photo aren't used yet; they're for Lessons 4 and 5.)
+  Each { ... } block is one cafe. Fields:
+    id       unique code the app uses to tell cafes apart (don't change)
+    name     cafe name
+    lat/lng  position (latitude, longitude)
+    rating   1 to 5
+    notes    your notes
+    tags     e.g. ["wifi", "quiet"]
+    hours    e.g. { daily: "08:00-18:00", sun: "closed" }
+    photo    e.g. "photos/rogue-cafe.jpg"
+    placeId  Google's code for the cafe (used to refresh hours)
+    address  street address from Google
 */
 
 const CAFES = [
@@ -21,7 +22,7 @@ const CAFES = [
     name: "Rogue Cafe",
     lat: 1.2864750152630893,
     lng: 103.84835872838161,
-    rating: 5.0,
+    rating: 5,
     notes: "Excellent sandos and coffee.",
     tags: ["coffee", "sandos"],
     hours: { mon: "08:00-18:00", tue: "08:00-18:00", wed: "08:00-18:00", thu: "08:00-18:00", fri: "08:00-18:00", sat: "09:00-19:00", sun: "09:00-19:00" },
@@ -30,7 +31,7 @@ const CAFES = [
   {
     name: "Sample Cafe – Tiong Bahru",
     lat: 1.2847,
-    lng: 103.8320,
+    lng: 103.832,
     rating: 4.5,
     notes: "Get the iced latte. Seats by the window.",
     tags: ["wifi", "pastries"],
@@ -66,5 +67,17 @@ const CAFES = [
     tags: ["brunch"],
     hours: {},
     photo: "",
+  },
+  {
+    id: "lola-s-cafe-32s4",
+    name: "Lola's Cafe",
+    lat: 1.361656,
+    lng: 103.885945,
+    notes: "",
+    tags: [],
+    hours: { daily: "10:00-23:30", mon: "closed", fri: "10:00-00:00", sat: "closed" },
+    photo: "",
+    placeId: "osm:node/4729409689",
+    address: "5, Simon Road, Kovan, Hougang",
   },
 ];
