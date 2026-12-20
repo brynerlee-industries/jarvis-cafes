@@ -81,4 +81,17 @@ const CAFES = [
     placeId: "osm:node/10208839168",
     address: "139, Selegie Road, Selegie, Little India",
   },
+  {
+    id: "kurasu-66ic",
+    name: "Kurasu",
+    lat: 1.298437,
+    lng: 103.851937,
+    rating: 4,
+    notes: "",
+    tags: ["coffee"],
+    hours: { daily: "10:00-18:30" },
+    photo: "",
+    placeId: "osm:node/8647883402",
+    address: "261, Waterloo Street, Victoria, Rochor",
+  },
 ];
