@@ -31,16 +31,6 @@ const CAFES = [
     photo: "",
   },
   {
-    name: "Sample Cafe – Tiong Bahru",
-    lat: 1.2847,
-    lng: 103.832,
-    rating: 4.5,
-    notes: "Get the iced latte. Seats by the window.",
-    tags: ["wifi", "pastries"],
-    hours: { mon: "08:00-18:00", tue: "08:00-18:00", wed: "08:00-18:00", thu: "08:00-18:00", fri: "08:00-18:00", sat: "09:00-19:00", sun: "09:00-19:00" },
-    photo: "",
-  },
-  {
     name: "Sample Cafe – Tanjong Pagar",
     lat: 1.2765,
     lng: 103.8455,
