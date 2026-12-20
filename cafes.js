@@ -31,16 +31,6 @@ const CAFES = [
     photo: "",
   },
   {
-    name: "Sample Cafe – Tanjong Pagar",
-    lat: 1.2765,
-    lng: 103.8455,
-    rating: 4,
-    notes: "Busy at lunch. Good filter coffee.",
-    tags: ["laptop-friendly"],
-    hours: {},
-    photo: "",
-  },
-  {
     id: "lola-s-cafe-32s4",
     name: "Lola's Cafe",
     lat: 1.361656,
