@@ -94,4 +94,17 @@ const CAFES = [
     placeId: "osm:node/8647883402",
     address: "261, Waterloo Street, Victoria, Rochor",
   },
+  {
+    id: "pout-rooftop-cafe-796k",
+    name: "POUT Rooftop Cafe",
+    lat: 1.287759,
+    lng: 103.848239,
+    rating: 4,
+    notes: "Fantastic ambience overlooking the city! Decent coffee, gotta go early to have a seat",
+    tags: ["coffee", "ambience", "brunch"],
+    hours: {},
+    photo: "",
+    placeId: "osm:node/13775316102",
+    address: "Carpenter Street, Boat Quay, Singapore River, Central Region",
+  },
 ];
