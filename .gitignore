@@ -1,2 +1,5 @@
 .DS_Store
 .vscode/
+*.png
+!icon-*.png
+!apple-touch-icon.png

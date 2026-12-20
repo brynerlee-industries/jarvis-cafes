@@ -48,6 +48,7 @@ function listSheet() {
     el = document.createElement("div");
     el.id = "cafe-list";
     document.body.appendChild(el);
+    attachSwipeBack(el, closeCafeList);   // swipe right = close the list (from editor.js)
   }
   el.hidden = false;
   return el;

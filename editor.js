@@ -489,6 +489,7 @@ function pick(cafe) {
 function closeEditor() {
   if (editor && editor.pin) editor.pin.remove();
   editor = null;
+  sheetStep = null;
   document.body.classList.remove("editing", "editor-pin");
   sheet().innerHTML = "";
   sheet().hidden = true;
@@ -502,9 +503,15 @@ function sheet() {
     el.id = "editor";
     el.hidden = true;
     document.body.appendChild(el);
+    attachSwipeBack(el, editorBack);   // swipe right = back (see section 15)
   }
   return el;
 }
+
+// ◀ Which screen the editor is showing: "find" | "pin" | "details" | "settings" | null (closed)
+let sheetStep = null;
+let lastShownStep = null;
+let goingBack = false;   // true while a "back" is happening, so the screen slides in from the left
 
 function showSheet(html) {
   const el = sheet();
@@ -512,13 +519,56 @@ function showSheet(html) {
   el.innerHTML = html;
   el.scrollTop = 0;
   el.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeEditor));
+
+  // ◀ A "‹" back button in the header, on screens where "back" isn't the same as "close"
+  const head = el.querySelector(".ed-head");
+  if (head && hasSeparateBack()) {
+    head.insertAdjacentHTML("afterbegin", `<button class="ed-back" aria-label="Back">‹</button>`);
+    head.querySelector(".ed-back").addEventListener("click", editorBack);
+  }
+
+  // ◀ Slide animation when moving to a different screen: from the right going forward,
+  //   from the left going back. (Re-drawing the same screen, e.g. after adding a photo, doesn't slide.)
+  if (sheetStep !== lastShownStep) {
+    el.classList.remove("slide-fwd", "slide-back");
+    void el.offsetWidth;   // restart the animation (a well-known browser trick)
+    el.classList.add(goingBack ? "slide-back" : "slide-fwd");
+  }
+  lastShownStep = sheetStep;
+  goingBack = false;
   return el;
+}
+
+// Only the ADD flow's details screen has a "back" that differs from "close" (it goes back to the pin)
+function hasSeparateBack() {
+  return sheetStep === "details" && editor && editor.mode === "add";
+}
+
+// ◀ What "back" means on each screen (used by the ‹ button and by swiping right)
+function editorBack() {
+  if (!sheetStep) return;
+  goingBack = true;
+  if (sheetStep === "pin") return leavePinStep();
+  if (hasSeparateBack()) {
+    if (!collectForm()) { goingBack = false; return; }   // keep what you typed
+    return showPinStep();
+  }
+  closeEditor();   // find, edit-details, settings: back = close
+}
+
+// Leave the pin screen: remove the draggable pin, go back to the previous screen
+function leavePinStep() {
+  if (editor.pin) editor.pin.remove();
+  editor.pin = null;
+  if (editor.mode === "add") showFindStep();
+  else showDetailsStep();
 }
 
 // =====================================================================
 // 9. STEP 1: FIND
 // =====================================================================
 function showFindStep(message) {
+  sheetStep = "find";
   document.body.classList.remove("editor-pin");
   const el = showSheet(`
     <div class="ed-head"><span>+ ADD CAFE</span><button class="ed-x" data-close>✕</button></div>
@@ -629,6 +679,7 @@ async function runSearch(rawText) {
 // 10. STEP 2: CONFIRM THE PIN
 // =====================================================================
 function showPinStep(hint) {
+  sheetStep = "pin";
   document.body.classList.add("editor-pin");
   const el = showSheet(`
     <div class="ed-pinbar">
@@ -655,10 +706,8 @@ function showPinStep(hint) {
               padding: { top: 60, bottom: 160, left: 20, right: 20 } });
 
   el.querySelector("#ed-back").addEventListener("click", () => {
-    editor.pin.remove();
-    editor.pin = null;
-    if (editor.mode === "add") showFindStep();
-    else showDetailsStep();
+    goingBack = true;
+    leavePinStep();
   });
   el.querySelector("#ed-confirm").addEventListener("click", () => {
     const pos = editor.pin.getLngLat();
@@ -674,6 +723,7 @@ function showPinStep(hint) {
 // 11. STEP 3: DETAILS + SAVE
 // =====================================================================
 function showDetailsStep(message) {
+  sheetStep = "details";
   document.body.classList.remove("editor-pin");
   const d = editor.draft;
   const isEdit = editor.mode === "edit";
@@ -1091,6 +1141,7 @@ async function syncFromGitHub() {
 // 13. SETTINGS (the ⚙ button)
 // =====================================================================
 function openSettings(message) {
+  sheetStep = "settings";
   document.body.classList.add("editing");
   const el = showSheet(`
     <div class="ed-head"><span>⚙ SETTINGS</span><button class="ed-x" data-close>✕</button></div>
@@ -1164,6 +1215,59 @@ function buildToolbar() {
   bar.querySelector("#tool-add").addEventListener("click", () => openEditor(null));
   bar.querySelector("#tool-settings").addEventListener("click", () => openSettings());
 }
+
+// =====================================================================
+// 15. iPHONE COMFORT: swipe right to go back + keyboard fix
+// =====================================================================
+// Swipe right on a sheet → run onBack(). The sheet follows your finger a little while you
+// swipe, then either finishes (far enough) or springs back (not far enough).
+// Also used by list.js for the cafe list.
+function attachSwipeBack(el, onBack) {
+  let start = null;      // where the finger went down
+  let sideways = false;  // has this touch turned out to be a sideways swipe?
+
+  el.addEventListener("touchstart", (e) => {
+    // Don't hijack text boxes: dragging sideways in one moves the cursor
+    if (e.target.closest("input, textarea, select")) { start = null; return; }
+    start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    sideways = false;
+  }, { passive: true });
+
+  el.addEventListener("touchmove", (e) => {
+    if (!start) return;
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+    // Decide once: mostly sideways and to the right → it's a back swipe
+    if (!sideways && dx > 12 && Math.abs(dy) < dx) sideways = true;
+    if (sideways) {
+      el.style.transition = "none";
+      el.style.transform = `translateX(${Math.max(0, dx) * 0.5}px)`;   // follow the finger (at half speed)
+    }
+  }, { passive: true });
+
+  el.addEventListener("touchend", (e) => {
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    start = null;
+    // Spring back into place
+    el.style.transition = "transform 0.2s ease";
+    el.style.transform = "";
+    // Far enough to the right, and more sideways than up/down → go back
+    if (sideways && dx > 80 && Math.abs(dy) < dx * 0.6) onBack();
+  });
+}
+
+// iPhone keyboard fix: when the keyboard opens, iOS pushes the page up to make room, and it
+// doesn't always put it back afterwards, which can leave the ✕ button stranded off the top
+// of the screen. When you leave a text box (and aren't moving straight into another one),
+// put the page back where it belongs.
+document.addEventListener("focusout", () => {
+  setTimeout(() => {
+    const active = document.activeElement;
+    if (!active || !active.matches("input, textarea, select")) window.scrollTo(0, 0);
+  }, 100);
+});
 
 buildToolbar();
 syncFromGitHub();

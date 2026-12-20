@@ -289,3 +289,56 @@ body.editor-pin #editor {
   border: 1px dashed var(--cyan-dim);
   cursor: pointer;
 }
+
+
+/* =====================================================================
+   ◀ iPHONE COMFORT: pinned header, never taller than the screen, back button, slides
+   ===================================================================== */
+
+/* Never taller than the VISIBLE screen. "dvh" = the height you can actually see right now
+   (it shrinks when the keyboard is open). Older browsers ignore this line and keep 88vh. */
+/* ("body" in front makes this rule win over the 88vh in editor.css and list.css) */
+body #editor, body #cafe-list {
+  max-height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  box-sizing: border-box;   /* count the padding INSIDE that height, not on top of it */
+}
+@media (min-width: 800px) {
+  body #editor, body #cafe-list { max-height: none; }
+}
+body.editor-pin #editor { max-height: none; }
+
+/* The header (title, ‹ and ✕) stays pinned to the top while the rest scrolls underneath.
+   The negative margins stretch it edge to edge over the sheet's padding. */
+#editor .ed-head, #cafe-list .ed-head {
+  position: sticky;
+  top: -16px;
+  z-index: 3;
+  margin: -16px -18px 14px;
+  padding: 16px 18px 12px;
+  background: rgba(3, 14, 22, 0.98);
+  border-bottom: 1px solid rgba(0, 229, 255, 0.15);
+}
+#editor .ed-head span, #cafe-list .ed-head span { flex: 1; }
+
+/* Bigger, easier-to-hit ✕ and the new ‹ */
+.ed-x, .ed-back {
+  min-width: 44px;              /* Apple's recommended minimum size for a tap target */
+  min-height: 36px;
+}
+.ed-back {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--cyan);
+  background: none;
+  border: none;
+  padding: 0 8px 4px 0;
+  margin-right: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Slide in from the right (forward) or from the left (back) */
+#editor.slide-fwd > *  { animation: slideFwd 0.22s ease-out; }
+#editor.slide-back > * { animation: slideBack 0.22s ease-out; }
+@keyframes slideFwd  { from { transform: translateX(24px);  opacity: 0.3; } }
+@keyframes slideBack { from { transform: translateX(-24px); opacity: 0.3; } }
