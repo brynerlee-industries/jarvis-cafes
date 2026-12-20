@@ -68,4 +68,17 @@ const CAFES = [
     placeId: "osm:node/4702450068",
     address: "Joo Chiat Road, Katong, Marine Parade, Central Region",
   },
+  {
+    id: "apartment-566f",
+    name: "Apartment",
+    lat: 1.302757,
+    lng: 103.8499,
+    rating: 5,
+    notes: "The BEST Coffee Cafe in Singapore. You’ll probably only get to takeaway, as the queues are long and seats are limited",
+    tags: ["coffee"],
+    hours: { daily: "10:00-18:00", fri: "closed" },
+    photo: "",
+    placeId: "osm:node/10208839168",
+    address: "139, Selegie Road, Selegie, Little India",
+  },
 ];
