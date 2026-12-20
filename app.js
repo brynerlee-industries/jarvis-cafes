@@ -380,6 +380,7 @@ function renderHUD() {
           )
           .join("")}
       </ol>
+      <button class="all-btn" id="all-cafes">☰ ALL CAFES</button>
     </div>
   `;
 
@@ -390,6 +391,8 @@ function renderHUD() {
   document.getElementById("rescan").addEventListener("click", findMe);
   // ✚ EDIT opens the editor (from editor.js) for this cafe
   document.getElementById("edit-cafe").addEventListener("click", () => openEditor(t));
+  // ☰ ALL CAFES opens the cafe list (from list.js)
+  document.getElementById("all-cafes").addEventListener("click", openCafeList);
   document.querySelectorAll(".nearby li").forEach((li) => {
     li.addEventListener("click", () => {
       setPanelExpanded(false);   // ✦ fold the panel away so you can see the map fly to it

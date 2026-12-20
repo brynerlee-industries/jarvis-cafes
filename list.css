@@ -1,0 +1,181 @@
+/*
+  list.css = the LOOK of the cafe list (the ☰ button).
+  Re-uses the editor's header, close button and message styles from editor.css.
+*/
+
+/* Toolbar now has three buttons, so leave a little more room for the filter chips */
+#filters { right: 142px; }
+
+/* While the list is open, hide the normal HUD */
+body.listing #hud-bottom,
+body.listing #filters,
+body.listing #tools { display: none; }
+
+/* ---------- The list sheet: bottom sheet on iPhone, side panel on Mac ---------- */
+#cafe-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 20;
+  padding: 16px 18px calc(env(safe-area-inset-bottom) + 18px);
+  background: rgba(3, 14, 22, 0.96);
+  border-top: 1px solid var(--cyan);
+  box-shadow: 0 -10px 40px rgba(0, 229, 255, 0.15);
+  backdrop-filter: blur(10px);
+}
+#cafe-list[hidden] { display: none; }
+
+@media (min-width: 800px) {
+  #cafe-list {
+    left: auto;
+    top: 14px;
+    right: 14px;
+    bottom: 14px;
+    width: 420px;
+    max-height: none;
+    border: 1px solid var(--cyan-dim);
+  }
+}
+
+/* ---------- Search + sort ---------- */
+.cl-tools { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+
+#cl-search {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;                 /* 16px stops iPhones zooming in when you tap the box */
+  color: #e6fbff;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid var(--cyan-dim);
+  border-radius: 0;
+  padding: 10px 12px;
+  outline: none;
+  -webkit-appearance: none;
+}
+#cl-search:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0, 229, 255, 0.3); }
+
+/* Three joined buttons: NEAREST | RATING | A–Z */
+.cl-sort { display: flex; }
+.cl-sort-btn {
+  flex: 1;
+  font-family: "Orbitron", sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  padding: 9px 4px;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px solid var(--cyan-dim);
+  cursor: pointer;
+}
+.cl-sort-btn + .cl-sort-btn { border-left: none; }
+.cl-sort-btn.on { background: var(--cyan); color: var(--bg); border-color: var(--cyan); }
+.cl-sort-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* ---------- Regions ---------- */
+.cl-region { border-top: 1px solid rgba(0, 229, 255, 0.18); }
+.cl-region:last-child { border-bottom: 1px solid rgba(0, 229, 255, 0.18); }
+
+.cl-region-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 4px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+.cl-chevron { width: 12px; opacity: 0.8; }
+.cl-region-name { flex: 1; }
+.cl-count {
+  min-width: 26px;
+  text-align: center;
+  font-size: 10px;
+  padding: 3px 6px;
+  border: 1px solid var(--cyan-dim);
+}
+.cl-region.empty .cl-region-head { opacity: 0.35; cursor: default; }
+
+/* ---------- Cafe rows ---------- */
+.cl-rows { padding-bottom: 8px; }
+.cl-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  margin-bottom: 6px;
+  text-align: left;
+  color: var(--cyan);
+  background: rgba(0, 229, 255, 0.04);
+  border: 1px solid rgba(0, 229, 255, 0.15);
+  cursor: pointer;
+}
+.cl-row:hover, .cl-row:active { background: rgba(0, 229, 255, 0.12); }
+
+.cl-thumb {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 1px solid var(--cyan-dim);
+}
+.cl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cl-name {
+  font-family: "Orbitron", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cl-status { font-size: 9px; letter-spacing: 1.5px; }
+.cl-status.open    { color: #3dffa8; }
+.cl-status.closed  { color: #ff5c7a; }
+.cl-status.unknown { opacity: 0.5; }
+.cl-meta { font-size: 9px; letter-spacing: 1px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-go { font-size: 20px; opacity: 0.5; }
+
+/* ---------- "ALL CAFES" button in the HUD panel ---------- */
+.all-btn {
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px solid var(--cyan-dim);
+  cursor: pointer;
+}
+
+/* ---------- Region picker in the editor ---------- */
+#ed-region {
+  width: 100%;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  color: #e6fbff;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid var(--cyan-dim);
+  border-radius: 0;
+  padding: 10px 12px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+#ed-region option { background: #03101a; }

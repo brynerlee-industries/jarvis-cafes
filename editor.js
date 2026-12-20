@@ -32,7 +32,7 @@ const EDITOR_CONFIG = {
 const SINGAPORE = { low: { latitude: 1.15, longitude: 103.59 }, high: { latitude: 1.48, longitude: 104.10 } };
 
 // The fields a cafe can have, in the order they're written to cafes.js
-const CAFE_FIELDS = ["id", "name", "lat", "lng", "rating", "notes", "tags", "hours", "photo", "placeId", "address"];
+const CAFE_FIELDS = ["id", "name", "lat", "lng", "region", "rating", "notes", "tags", "hours", "photo", "placeId", "address"];
 
 // =====================================================================
 // 2. KEYS, stored on THIS device only (localStorage = the browser's own small notebook)
@@ -135,6 +135,8 @@ function serializeCafes(list) {
     rating   1 to 5
     notes    your notes
     tags     e.g. ["wifi", "quiet"]
+    region   only if you overrode the automatic region: "north-east", "north", "west",
+             "east", "central", "south" or "cbd"
     hours    e.g. { daily: "08:00-18:00", sun: "closed" }
     photo    e.g. "photos/rogue-cafe.jpg"
     placeId  Google's code for the cafe (used to refresh hours)
@@ -692,6 +694,9 @@ function showDetailsStep(message) {
       <button class="ed-btn small" id="ed-move">MOVE PIN</button>
     </div>
 
+    <label class="ed-label" for="ed-region">REGION</label>
+    ${regionPickerHtml(d)}
+
     <div class="ed-label">OPENING HOURS</div>
     <div id="ed-hours">${hoursHtml()}</div>
 
@@ -912,6 +917,18 @@ function readHoursInputs() {
   return true;
 }
 
+// The region picker: "Automatic (CBD)" first, then every region to choose from by hand.
+// regionFor() and REGIONS come from regions.js.
+function regionPickerHtml(d) {
+  const auto = regionFor(d.lat, d.lng);
+  const options = REGIONS.map((r) =>
+    `<option value="${r.key}" ${d.region === r.key ? "selected" : ""}>${r.name}</option>`).join("");
+  return `<select id="ed-region">
+      <option value="" ${!d.region ? "selected" : ""}>Automatic (${auto ? auto.name : "unknown"})</option>
+      ${options}
+    </select>`;
+}
+
 // Copy what's typed in the form into the draft (before leaving the screen or saving)
 function collectForm() {
   const el = sheet();
@@ -919,6 +936,11 @@ function collectForm() {
   if (name) editor.draft.name = name.value.trim();
   const notes = el.querySelector("#ed-notes");
   if (notes) editor.draft.notes = notes.value.trim();
+  const region = el.querySelector("#ed-region");
+  if (region) {
+    if (region.value) editor.draft.region = region.value;   // you picked a region yourself
+    else delete editor.draft.region;                       // "Automatic": don't save a region
+  }
   if (editor.editingHours) {
     if (!readHoursInputs()) return false;
     editor.editingHours = false;
