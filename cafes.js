@@ -41,16 +41,6 @@ const CAFES = [
     photo: "",
   },
   {
-    name: "Sample Cafe – Bugis",
-    lat: 1.3007,
-    lng: 103.8559,
-    rating: 3.5,
-    notes: "Quiet on weekday mornings.",
-    tags: ["quiet", "wifi"],
-    hours: {},
-    photo: "",
-  },
-  {
     id: "lola-s-cafe-32s4",
     name: "Lola's Cafe",
     lat: 1.361656,
