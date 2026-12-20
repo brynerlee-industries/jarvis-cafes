@@ -11,6 +11,8 @@
     rating   1 to 5
     notes    your notes
     tags     e.g. ["wifi", "quiet"]
+    region   only if you overrode the automatic region: "north-east", "north", "west",
+             "east", "central", "south" or "cbd"
     hours    e.g. { daily: "08:00-18:00", sun: "closed" }
     photo    e.g. "photos/rogue-cafe.jpg"
     placeId  Google's code for the cafe (used to refresh hours)
@@ -55,16 +57,6 @@ const CAFES = [
     rating: 3.5,
     notes: "Quiet on weekday mornings.",
     tags: ["quiet", "wifi"],
-    hours: {},
-    photo: "",
-  },
-  {
-    name: "Sample Cafe – Holland Village",
-    lat: 1.3112,
-    lng: 103.7958,
-    rating: 4.5,
-    notes: "Weekend brunch spot.",
-    tags: ["brunch"],
     hours: {},
     photo: "",
   },
