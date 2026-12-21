@@ -183,4 +183,17 @@ const CAFES = [
     photo: "",
     address: "",
   },
+  {
+    id: "round-boy-roasters-qtsu",
+    name: "Round Boy Roasters",
+    lat: 1.27775,
+    lng: 103.830362,
+    rating: 5,
+    notes: "Great variety of coffee beans, and good coffee too. Bought their beans before. A bit too small for a sit down drink, best to dabao.",
+    tags: ["coffee", "takeaway"],
+    hours: {},
+    photo: "",
+    placeId: "osm:node/9760783011",
+    address: "Jalan Bukit Merah, Kampong Tiong Bahru, HarbourFront, Bukit Merah",
+  },
 ];
