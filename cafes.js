@@ -133,4 +133,17 @@ const CAFES = [
     placeId: "osm:node/11975373461",
     address: "Mosque Street, Chinatown, Tanjong Pagar, Outram",
   },
+  {
+    id: "two-men-bagel-i3nm",
+    name: "Two Men Bagel",
+    lat: 1.274584,
+    lng: 103.844502,
+    rating: 4,
+    notes: "lovely bagels, but pretty expensive and not the best ambience. Good lunch place, and might be better to dabao",
+    tags: ["brunch", "takeaway"],
+    hours: { daily: "08:00-18:00", sat: "09:00-18:00", sun: "09:00-18:00" },
+    photo: "",
+    placeId: "osm:node/5015711723",
+    address: "Altez #1-12, Enggor Street, Tanjong Pagar, Civic District",
+  },
 ];
