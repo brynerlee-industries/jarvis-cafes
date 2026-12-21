@@ -120,4 +120,17 @@ const CAFES = [
     placeId: "osm:node/8301488217",
     address: "383, Bukit Timah Road, Nassim, Tanglin",
   },
+  {
+    id: "rough-guys-coffee-ha01",
+    name: "Rough Guys Coffee",
+    lat: 1.283208,
+    lng: 103.845705,
+    rating: 4,
+    notes: "Very nice filter coffee! But space is too small, would just takeaway the coffee",
+    tags: ["coffee", "takeaway"],
+    hours: {},
+    photo: "",
+    placeId: "osm:node/11975373461",
+    address: "Mosque Street, Chinatown, Tanjong Pagar, Outram",
+  },
 ];
