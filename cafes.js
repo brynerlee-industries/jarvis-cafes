@@ -159,4 +159,17 @@ const CAFES = [
     placeId: "osm:node/11898833310",
     address: "18, Circular Road, Boat Quay, Singapore River",
   },
+  {
+    id: "lola-s-jfq5",
+    name: "Lola’s",
+    lat: 1.312053,
+    lng: 103.794302,
+    rating: 4,
+    notes: "very consistent food for over 10 years, although somewhat mid-tier. One of the best customer service of any cafes I’ve been to. The drinks aren’t the best.",
+    tags: ["ambience", "food"],
+    hours: {},
+    photo: "",
+    placeId: "osm:node/14206479208",
+    address: "Lorong Mambong, Holland Drive, Ghim Moh, Queenstown",
+  },
 ];
