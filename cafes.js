@@ -107,4 +107,17 @@ const CAFES = [
     placeId: "osm:node/13775316102",
     address: "Carpenter Street, Boat Quay, Singapore River, Central Region",
   },
+  {
+    id: "the-ritual-g6jp",
+    name: "The Ritual",
+    lat: 1.319558,
+    lng: 103.827386,
+    rating: 4,
+    notes: "Good for DS or a quiet meetup, decent food (but slightly pricey), okay coffee.",
+    tags: ["ambience", "brunch", "quiet"],
+    hours: {},
+    photo: "",
+    placeId: "osm:node/8301488217",
+    address: "383, Bukit Timah Road, Nassim, Tanglin",
+  },
 ];
