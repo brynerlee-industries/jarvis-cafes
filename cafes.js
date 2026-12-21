@@ -172,4 +172,15 @@ const CAFES = [
     placeId: "osm:node/14206479208",
     address: "Lorong Mambong, Holland Drive, Ghim Moh, Queenstown",
   },
+  {
+    id: "big-short-coffee-joo-chiat-q6ro",
+    name: "big short coffee : joo chiat",
+    lat: 1.307376,
+    lng: 103.903671,
+    notes: "unique, creative drinks! The staff take time to explain EVERY drink, and add the toppings or cream in front of you. Makes it an enjoyable experience! Highly recommended!",
+    tags: ["coffee", "takeaway"],
+    hours: {},
+    photo: "",
+    address: "",
+  },
 ];
