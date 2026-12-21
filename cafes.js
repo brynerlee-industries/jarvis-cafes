@@ -146,4 +146,17 @@ const CAFES = [
     placeId: "osm:node/5015711723",
     address: "Altez #1-12, Enggor Street, Tanjong Pagar, Civic District",
   },
+  {
+    id: "ceres-ipb8",
+    name: "Ceres",
+    lat: 1.287423,
+    lng: 103.849054,
+    rating: 4,
+    notes: "dim, lofi vibes. Great for solo drink, or maybe a very quiet two-person chat. Only tried their latte so far, and it was pretty good. Yet to try to the food. The dim light isn’t quite my vibe, so it’s B tier.",
+    tags: ["coffee", "quiet"],
+    hours: {},
+    photo: "",
+    placeId: "osm:node/11898833310",
+    address: "18, Circular Road, Boat Quay, Singapore River",
+  },
 ];
