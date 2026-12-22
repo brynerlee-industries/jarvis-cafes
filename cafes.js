@@ -35,6 +35,7 @@ const CAFES = [
     name: "Lola's Cafe",
     lat: 1.361656,
     lng: 103.885945,
+    rating: 4,
     notes: "",
     tags: [],
     hours: { daily: "10:00-23:30", mon: "closed", fri: "10:00-00:00", sat: "closed" },
